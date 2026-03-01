@@ -10,14 +10,14 @@ from typing import Optional
 
 from .types import SessionConfig, SessionResult
 
-logger = logging.getLogger("stealth_grid")
+logger = logging.getLogger("browser_grid")
 
 # Keys that are client-side only and should not be sent to the server.
 _CLIENT_ONLY_KEYS = {"wait", "wait_timeout"}
 
 
-class StealthGrid:
-    """Synchronous Stealth Grid client. Creates browser sessions via the grid server."""
+class BrowserGrid:
+    """Synchronous Browser Grid client. Creates browser sessions via the grid server."""
 
     def __init__(self, grid_url: str = "http://localhost:9090", api_key: Optional[str] = None):
         self.grid_url = grid_url.rstrip("/")
@@ -31,7 +31,7 @@ class StealthGrid:
         self._wait_timeout = 300.0
         self._context_key: Optional[str] = None
 
-    def configure(self, config: Optional[SessionConfig] = None, **kwargs) -> "StealthGrid":
+    def configure(self, config: Optional[SessionConfig] = None, **kwargs) -> "BrowserGrid":
         """Configure session options. Returns self for chaining."""
         if config:
             raw = {k: v for k, v in asdict(config).items() if v is not None}
@@ -176,8 +176,8 @@ class StealthGrid:
             )
 
 
-class AsyncStealthGrid:
-    """Asynchronous Stealth Grid client. Creates browser sessions via the grid server."""
+class AsyncBrowserGrid:
+    """Asynchronous Browser Grid client. Creates browser sessions via the grid server."""
 
     def __init__(self, grid_url: str = "http://localhost:9090", api_key: Optional[str] = None):
         self.grid_url = grid_url.rstrip("/")
@@ -191,7 +191,7 @@ class AsyncStealthGrid:
         self._wait_timeout = 300.0
         self._context_key: Optional[str] = None
 
-    def configure(self, config: Optional[SessionConfig] = None, **kwargs) -> "AsyncStealthGrid":
+    def configure(self, config: Optional[SessionConfig] = None, **kwargs) -> "AsyncBrowserGrid":
         """Configure session options. Returns self for chaining."""
         if config:
             raw = {k: v for k, v in asdict(config).items() if v is not None}

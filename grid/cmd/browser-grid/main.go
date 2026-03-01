@@ -11,8 +11,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/DanielD2G/stealthgrid/internal/server"
-	"github.com/DanielD2G/stealthgrid/internal/worker"
+	"github.com/DanielD2G/browsergrid/internal/server"
+	"github.com/DanielD2G/browsergrid/internal/worker"
 )
 
 // Defaults hardcoded for Docker image.
@@ -24,7 +24,7 @@ const (
 	DefaultCamoufoxPath  = "/opt/camoufox/camoufox-bin"
 	DefaultChromiumPath  = "" // auto-detect or leave empty
 	DefaultFirefoxPath   = "" // auto-detect or leave empty
-	DefaultLaunchScript  = "/opt/stealth-grid/launchServer.js"
+	DefaultLaunchScript  = "/opt/browser-grid/launchServer.js"
 	DefaultNodePath      = "" // auto-detect from playwright
 	DefaultFPService     = "http://fpservice:8484"
 	DefaultHeadless      = false
@@ -115,7 +115,7 @@ func main() {
 		},
 	}
 
-	slog.Info("Stealth Grid Server starting",
+	slog.Info("Browser Grid Server starting",
 		"host", cfg.Host,
 		"port", cfg.Port,
 		"max_workers", cfg.MaxWorkers,

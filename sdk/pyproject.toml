@@ -3,9 +3,9 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "stealth-grid"
+name = "browser-grid"
 version = "0.1.0"
-description = "Lightweight Python client for Stealth Grid — scalable browser automation with anti-detection"
+description = "Lightweight Python client for Browser Grid — scalable browser automation with anti-detection"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.9"
@@ -38,7 +38,7 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/BuddiesLabs/StealthGrid"
-Documentation = "https://github.com/BuddiesLabs/StealthGrid#readme"
-Repository = "https://github.com/BuddiesLabs/StealthGrid"
-Issues = "https://github.com/BuddiesLabs/StealthGrid/issues"
+Homepage = "https://github.com/BuddiesLabs/BrowserGrid"
+Documentation = "https://github.com/BuddiesLabs/BrowserGrid#readme"
+Repository = "https://github.com/BuddiesLabs/BrowserGrid"
+Issues = "https://github.com/BuddiesLabs/BrowserGrid/issues"

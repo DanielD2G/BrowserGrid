@@ -1,5 +1,5 @@
 """
-StealthGrid — Long-running stress test (30-60 min).
+BrowserGrid — Long-running stress test (30-60 min).
 
 Simulates realistic production traffic with 15-20 concurrent browser sessions:
   - Sessions open/close continuously in waves
@@ -32,7 +32,7 @@ from typing import Optional
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "sdk"))
 
 import httpx
-from stealth_grid import StealthGrid
+from browser_grid import BrowserGrid
 
 # ---------------------------------------------------------------------------
 # Config
@@ -218,7 +218,7 @@ def run_session(idx: int, browsers: list[str], stats: RunStats, output_dir: str)
     t0 = time.time()
 
     try:
-        grid = StealthGrid(GRID_URL).configure(
+        grid = BrowserGrid(GRID_URL).configure(
             browser_type=browser,
             os=random.choice(["windows", "macos"]),
             wait=True,
@@ -280,7 +280,7 @@ def run_session(idx: int, browsers: list[str], stats: RunStats, output_dir: str)
     return result
 
 
-def _force_close_pw(grid: StealthGrid):
+def _force_close_pw(grid: BrowserGrid):
     """Close playwright resources client-side without calling kill().
     This prevents event loop leaks when threads are reused."""
     try:
@@ -432,7 +432,7 @@ def run_test(duration_min: int, target_concurrent: int, output_dir: str):
     last_insight = t_start
 
     log.info("=" * 70)
-    log.info("  StealthGrid Long Stress Test")
+    log.info("  BrowserGrid Long Stress Test")
     log.info("  Duration: %d min | Target concurrent: %d", duration_min, target_concurrent)
     log.info("  Browsers: %s", ", ".join(browsers))
     log.info("  Grid: %s", GRID_URL)
@@ -563,7 +563,7 @@ def run_test(duration_min: int, target_concurrent: int, output_dir: str):
 # ---------------------------------------------------------------------------
 
 def main():
-    parser = argparse.ArgumentParser(description="StealthGrid long stress test")
+    parser = argparse.ArgumentParser(description="BrowserGrid long stress test")
     parser.add_argument("--duration", type=int, default=45, help="Test duration in minutes (default: 45)")
     parser.add_argument("--target", type=int, default=15, help="Target concurrent sessions (default: 15)")
     parser.add_argument("--output", type=str, default=None, help="Output directory")

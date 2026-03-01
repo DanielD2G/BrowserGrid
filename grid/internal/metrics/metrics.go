@@ -19,10 +19,10 @@ var (
 )
 
 func init() {
-	SessionsActive = Gauge{name: "stealth_grid_sessions_active", help: "Current number of active browser sessions"}
-	SessionCreateDuration = NewHistogram("stealth_grid_session_create_duration_seconds", "Session creation latency in seconds", defaultBuckets)
-	FPServiceLatency = NewHistogram("stealth_grid_fpservice_latency_seconds", "Fingerprint service request latency in seconds", defaultBuckets)
-	ErrorsTotal = NewCounterVec("stealth_grid_errors_total", "Total errors by type")
+	SessionsActive = Gauge{name: "browser_grid_sessions_active", help: "Current number of active browser sessions"}
+	SessionCreateDuration = NewHistogram("browser_grid_session_create_duration_seconds", "Session creation latency in seconds", defaultBuckets)
+	FPServiceLatency = NewHistogram("browser_grid_fpservice_latency_seconds", "Fingerprint service request latency in seconds", defaultBuckets)
+	ErrorsTotal = NewCounterVec("browser_grid_errors_total", "Total errors by type")
 }
 
 var defaultBuckets = []float64{0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0}

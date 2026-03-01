@@ -1,6 +1,6 @@
 """
 Integration tests for persistent contexts (storage state + fingerprint reuse).
-Requires a running StealthGrid server at localhost:9090.
+Requires a running BrowserGrid server at localhost:9090.
 """
 
 import sys
@@ -12,7 +12,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "sdk"))
 
-from stealth_grid import StealthGrid
+from browser_grid import BrowserGrid
 
 GRID_URL = os.environ.get("GRID_URL", "http://localhost:9090")
 CONTEXT_KEY = "integration-test-user"
@@ -115,7 +115,7 @@ class TestStorageStatePersistence:
 
     def test_cookies_persist_across_sessions(self):
         # Session 1: set cookies, exit (auto-saves state).
-        with StealthGrid(GRID_URL).configure(
+        with BrowserGrid(GRID_URL).configure(
             context_key=CONTEXT_KEY, browser_type="chromium"
         ) as ctx:
             page = ctx.new_page()
@@ -133,7 +133,7 @@ class TestStorageStatePersistence:
         assert info["has_fingerprint"] is True
 
         # Session 2: cookies should be restored.
-        with StealthGrid(GRID_URL).configure(
+        with BrowserGrid(GRID_URL).configure(
             context_key=CONTEXT_KEY, browser_type="chromium"
         ) as ctx:
             page = ctx.new_page()
@@ -146,12 +146,12 @@ class TestStorageStatePersistence:
             assert ua1 == ua2, "Fingerprint should be consistent"
 
     def test_no_context_key_no_persistence(self):
-        with StealthGrid(GRID_URL).configure(browser_type="chromium") as ctx:
+        with BrowserGrid(GRID_URL).configure(browser_type="chromium") as ctx:
             page = ctx.new_page()
             page.goto("https://httpbin.org/cookies/set?ephemeral=gone")
             page.wait_for_load_state("networkidle")
 
-        with StealthGrid(GRID_URL).configure(browser_type="chromium") as ctx:
+        with BrowserGrid(GRID_URL).configure(browser_type="chromium") as ctx:
             page = ctx.new_page()
             page.goto("https://httpbin.org/cookies")
             page.wait_for_load_state("networkidle")
@@ -159,7 +159,7 @@ class TestStorageStatePersistence:
             assert "ephemeral" not in body
 
     def test_delete_context_resets_identity(self):
-        with StealthGrid(GRID_URL).configure(
+        with BrowserGrid(GRID_URL).configure(
             context_key=CONTEXT_KEY, browser_type="chromium"
         ) as ctx:
             page = ctx.new_page()
@@ -169,7 +169,7 @@ class TestStorageStatePersistence:
         resp = httpx.delete(f"{GRID_URL}/api/contexts/{CONTEXT_KEY}")
         assert resp.status_code == 200
 
-        with StealthGrid(GRID_URL).configure(
+        with BrowserGrid(GRID_URL).configure(
             context_key=CONTEXT_KEY, browser_type="chromium"
         ) as ctx:
             page = ctx.new_page()

@@ -1,5 +1,5 @@
 """
-StealthGrid — Reliability Audit: Concurrent Browser Tests.
+BrowserGrid — Reliability Audit: Concurrent Browser Tests.
 
 Tests browser sessions against anti-detection sites at increasing concurrency:
   Phase 1: 1 session per browser (sequential)
@@ -22,7 +22,7 @@ from typing import Optional
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "sdk"))
 
-from stealth_grid import StealthGrid
+from browser_grid import BrowserGrid
 
 GRID_URL = os.environ.get("GRID_URL", "http://localhost:9090")
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -80,7 +80,7 @@ def run_session(browser_type: str, idx: int, phase_dir: str) -> SessionResult:
     os.makedirs(session_dir, exist_ok=True)
 
     try:
-        grid = StealthGrid(GRID_URL).configure(
+        grid = BrowserGrid(GRID_URL).configure(
             browser_type=browser_type,
             os="windows",
             wait=True,
@@ -252,7 +252,7 @@ def main():
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
     print("=" * 70)
-    print("  StealthGrid Reliability Audit — Concurrent Browser Tests")
+    print("  BrowserGrid Reliability Audit — Concurrent Browser Tests")
     print(f"  Grid: {GRID_URL}")
     print(f"  Output: {OUTPUT_DIR}")
     print("=" * 70)

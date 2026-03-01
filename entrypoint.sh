@@ -18,5 +18,5 @@ if [ ! -e /tmp/.X11-unix/X99 ]; then
     exit 1
 fi
 
-# Execute the main command (stealth-grid by default).
+# Execute the main command (browser-grid by default).
 exec "$@"

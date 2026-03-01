@@ -12,7 +12,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "sdk"))
 
-from stealth_grid import StealthGrid, AsyncStealthGrid, SessionConfig
+from browser_grid import BrowserGrid, AsyncBrowserGrid, SessionConfig
 
 
 # ---------------------------------------------------------------------------
@@ -48,12 +48,12 @@ def _503_response():
 
 class TestConfigure:
     def test_wait_defaults(self):
-        g = StealthGrid("http://localhost:9090")
+        g = BrowserGrid("http://localhost:9090")
         assert g._wait is True
         assert g._wait_timeout == 300.0
 
     def test_configure_with_session_config(self):
-        g = StealthGrid("http://localhost:9090")
+        g = BrowserGrid("http://localhost:9090")
         cfg = SessionConfig(os="windows", wait=False, wait_timeout=10.0)
         g.configure(cfg)
         assert g._wait is False
@@ -64,7 +64,7 @@ class TestConfigure:
         assert g._config["os"] == "windows"
 
     def test_configure_with_kwargs(self):
-        g = StealthGrid("http://localhost:9090")
+        g = BrowserGrid("http://localhost:9090")
         g.configure(os="linux", wait=False, wait_timeout=5.0)
         assert g._wait is False
         assert g._wait_timeout == 5.0
@@ -73,7 +73,7 @@ class TestConfigure:
         assert g._config["os"] == "linux"
 
     def test_async_configure(self):
-        g = AsyncStealthGrid("http://localhost:9090")
+        g = AsyncBrowserGrid("http://localhost:9090")
         g.configure(wait=False, wait_timeout=60.0, browser_type="chromium")
         assert g._wait is False
         assert g._wait_timeout == 60.0
@@ -86,13 +86,13 @@ class TestConfigure:
 # ---------------------------------------------------------------------------
 
 class TestRetryOnCapacity:
-    @patch("stealth_grid.client.httpx.post")
-    @patch("stealth_grid.client.time.sleep")
+    @patch("browser_grid.client.httpx.post")
+    @patch("browser_grid.client.time.sleep")
     def test_retries_then_succeeds(self, mock_sleep, mock_post):
         """503 twice, then 201 → should succeed after 2 retries."""
         mock_post.side_effect = [_503_response(), _503_response(), _ok_response()]
 
-        g = StealthGrid("http://localhost:9090")
+        g = BrowserGrid("http://localhost:9090")
         g._wait = True
         g._wait_timeout = 30.0
 
@@ -105,12 +105,12 @@ class TestRetryOnCapacity:
         mock_sleep.assert_any_call(1.0)
         mock_sleep.assert_any_call(2.0)
 
-    @patch("stealth_grid.client.httpx.post")
+    @patch("browser_grid.client.httpx.post")
     def test_wait_false_raises_immediately(self, mock_post):
         """503 with wait=False → raises immediately, no retry."""
         mock_post.return_value = _503_response()
 
-        g = StealthGrid("http://localhost:9090")
+        g = BrowserGrid("http://localhost:9090")
         g._wait = False
 
         with pytest.raises(Exception, match="503"):
@@ -118,28 +118,28 @@ class TestRetryOnCapacity:
 
         assert mock_post.call_count == 1
 
-    @patch("stealth_grid.client.httpx.post")
-    @patch("stealth_grid.client.time.sleep")
+    @patch("browser_grid.client.httpx.post")
+    @patch("browser_grid.client.time.sleep")
     def test_timeout_raises(self, mock_sleep, mock_post):
         """Continuous 503s until timeout → raises TimeoutError."""
         mock_post.return_value = _503_response()
 
-        g = StealthGrid("http://localhost:9090")
+        g = BrowserGrid("http://localhost:9090")
         g._wait = True
         g._wait_timeout = 2.0  # Very short timeout
 
         with pytest.raises(TimeoutError, match="No available slot"):
             g._create_session()
 
-    @patch("stealth_grid.client.httpx.post")
-    @patch("stealth_grid.client.time.sleep")
+    @patch("browser_grid.client.httpx.post")
+    @patch("browser_grid.client.time.sleep")
     def test_backoff_caps_at_5s(self, mock_sleep, mock_post):
         """Backoff should cap at 5 seconds."""
         # Return 503 many times then succeed
         responses = [_503_response()] * 6 + [_ok_response()]
         mock_post.side_effect = responses
 
-        g = StealthGrid("http://localhost:9090")
+        g = BrowserGrid("http://localhost:9090")
         g._wait = True
         g._wait_timeout = 120.0
 
@@ -156,9 +156,9 @@ class TestRetryOnCapacity:
 # ---------------------------------------------------------------------------
 
 class TestAutoKill:
-    @patch("stealth_grid.client.httpx.delete")
-    @patch("stealth_grid.client.httpx.post")
-    @patch("stealth_grid.client.sync_playwright")
+    @patch("browser_grid.client.httpx.delete")
+    @patch("browser_grid.client.httpx.post")
+    @patch("browser_grid.client.sync_playwright")
     def test_exit_calls_kill(self, mock_pw, mock_post, mock_delete):
         """__exit__ should call kill() to destroy the session."""
         mock_post.return_value = _ok_response()
@@ -171,7 +171,7 @@ class TestAutoKill:
         mock_context = MagicMock()
         mock_browser.new_context.return_value = mock_context
 
-        g = StealthGrid("http://localhost:9090")
+        g = BrowserGrid("http://localhost:9090")
         ctx = g.__enter__()
         g.__exit__(None, None, None)
 
@@ -181,9 +181,9 @@ class TestAutoKill:
             headers={},
         )
 
-    @patch("stealth_grid.client.httpx.delete")
-    @patch("stealth_grid.client.httpx.post")
-    @patch("stealth_grid.client.sync_playwright")
+    @patch("browser_grid.client.httpx.delete")
+    @patch("browser_grid.client.httpx.post")
+    @patch("browser_grid.client.sync_playwright")
     def test_exit_kill_failure_is_swallowed(self, mock_pw, mock_post, mock_delete):
         """kill() failure in __exit__ should be silently swallowed."""
         mock_post.return_value = _ok_response()
@@ -196,7 +196,7 @@ class TestAutoKill:
         mock_context = MagicMock()
         mock_browser.new_context.return_value = mock_context
 
-        g = StealthGrid("http://localhost:9090")
+        g = BrowserGrid("http://localhost:9090")
         g.__enter__()
         # Should NOT raise
         g.__exit__(None, None, None)
@@ -225,7 +225,7 @@ class TestAsyncRetry:
         async def mock_sleep(s):
             sleep_calls.append(s)
 
-        g = AsyncStealthGrid("http://localhost:9090")
+        g = AsyncBrowserGrid("http://localhost:9090")
         g._wait = True
         g._wait_timeout = 30.0
 
@@ -240,8 +240,8 @@ class TestAsyncRetry:
             async def __aexit__(self_inner, *a):
                 pass
 
-        with patch("stealth_grid.client.httpx.AsyncClient", FakeAsyncClient):
-            with patch("stealth_grid.client.asyncio.sleep", side_effect=mock_sleep):
+        with patch("browser_grid.client.httpx.AsyncClient", FakeAsyncClient):
+            with patch("browser_grid.client.asyncio.sleep", side_effect=mock_sleep):
                 data = await g._create_session()
 
         assert data["id"] == "sess-123"
@@ -264,7 +264,7 @@ class TestTypes:
         assert cfg.wait_timeout is None
 
     def test_session_result_connected(self):
-        from stealth_grid.types import SessionResult
+        from browser_grid.types import SessionResult
         r = SessionResult(id="x", ws_endpoint="ws://...", browser_type="camoufox")
         assert r.connected is False
 

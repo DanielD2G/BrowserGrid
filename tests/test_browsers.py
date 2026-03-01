@@ -1,5 +1,5 @@
 """
-StealthGrid — Multi-browser fingerprint test.
+BrowserGrid — Multi-browser fingerprint test.
 
 Takes screenshots of CreepJS, Browserleaks, and BrowserScan
 for each browser type (camoufox, chromium, firefox).
@@ -8,7 +8,7 @@ for each browser type (camoufox, chromium, firefox).
 import sys, os, time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'sdk'))
 
-from stealth_grid import StealthGrid
+from browser_grid import BrowserGrid
 
 GRID_URL = "http://localhost:9090"
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -30,7 +30,7 @@ def run_test(browser_type: str):
     print(f"  Testing: {browser_type.upper()}")
     print(f"{'='*60}")
 
-    grid = StealthGrid(GRID_URL).configure(browser_type=browser_type, os="windows")
+    grid = BrowserGrid(GRID_URL).configure(browser_type=browser_type, os="windows")
 
     with grid as ctx:
         page = ctx.new_page()
@@ -59,7 +59,7 @@ def main():
     # Filter browsers if args given, otherwise test all
     browsers = sys.argv[1:] if len(sys.argv) > 1 else BROWSERS
 
-    print("StealthGrid Multi-Browser Fingerprint Test")
+    print("BrowserGrid Multi-Browser Fingerprint Test")
     print(f"Grid: {GRID_URL}")
     print(f"Browsers: {', '.join(browsers)}")
 

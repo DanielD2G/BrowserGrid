@@ -1,5 +1,5 @@
 """
-StealthGrid — Concurrent session stress test.
+BrowserGrid — Concurrent session stress test.
 
 Spawns N sessions simultaneously and measures resource usage.
 """
@@ -67,7 +67,7 @@ def main():
         bt = BROWSERS[i % len(BROWSERS)]
         sessions_plan.append((bt, i))
 
-    print(f"StealthGrid Stress Test")
+    print(f"BrowserGrid Stress Test")
     print(f"  Target: {n} concurrent sessions")
     print(f"  Distribution: {', '.join(bt for bt, _ in sessions_plan)}")
     print(f"  Container memory before: {get_container_mem()}")

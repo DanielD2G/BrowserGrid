@@ -53,6 +53,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build fpservice image
-        run: docker build -t stealth-grid-fpservice ./fpservice
+        run: docker build -t browser-grid-fpservice ./fpservice
       - name: Build grid image
-        run: docker build -f docker/Dockerfile.all -t stealth-grid .
+        run: docker build -f docker/Dockerfile.all -t browser-grid .

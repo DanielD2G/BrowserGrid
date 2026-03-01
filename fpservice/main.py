@@ -1,5 +1,5 @@
 """
-Fingerprint generation microservice for StealthGrid.
+Fingerprint generation microservice for BrowserGrid.
 
 Generates complete browser fingerprint configs compatible with Camoufox
 using browserforge and supplemental data (WebGL, fonts, screen geometry).

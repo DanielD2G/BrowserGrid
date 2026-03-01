@@ -15,7 +15,7 @@ import threading
 import httpx
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "sdk"))
-from stealth_grid import StealthGrid, SessionConfig
+from browser_grid import BrowserGrid, SessionConfig
 
 GRID_URL = os.environ.get("GRID_URL", "http://localhost:9090")
 API_KEY = os.environ.get("API_KEY", None)
@@ -121,7 +121,7 @@ def test_sdk_wait_false():
     print(f"  Pool full: {sid1}, {sid2}")
 
     # SDK with wait=False should raise immediately.
-    grid = StealthGrid(GRID_URL, api_key=API_KEY).configure(
+    grid = BrowserGrid(GRID_URL, api_key=API_KEY).configure(
         os="windows", wait=False,
     )
     try:
@@ -156,7 +156,7 @@ def test_sdk_wait_true():
     result = {"data": None, "error": None}
 
     def create_waiting_session():
-        grid = StealthGrid(GRID_URL, api_key=API_KEY).configure(
+        grid = BrowserGrid(GRID_URL, api_key=API_KEY).configure(
             os="windows", wait=True, wait_timeout=60.0,
         )
         try:
@@ -233,7 +233,7 @@ def test_exit_kills_session():
     cleanup_all()
 
     sid = None
-    grid = StealthGrid(GRID_URL, api_key=API_KEY).configure(os="windows")
+    grid = BrowserGrid(GRID_URL, api_key=API_KEY).configure(os="windows")
 
     # Manually create session without playwright (just test API)
     data = grid._create_session()

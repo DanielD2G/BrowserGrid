@@ -30,6 +30,6 @@ clean:
 	docker compose down -v --rmi local
 
 build-multiarch:
-	docker buildx create --name stealth-builder --use 2>/dev/null || true
-	docker buildx build --platform linux/amd64,linux/arm64 -f docker/Dockerfile.all -t stealth-grid . --push
-	docker buildx build --platform linux/amd64,linux/arm64 -t stealth-grid-fpservice ./fpservice --push
+	docker buildx create --name browser-builder --use 2>/dev/null || true
+	docker buildx build --platform linux/amd64,linux/arm64 -f docker/Dockerfile.all -t browser-grid . --push
+	docker buildx build --platform linux/amd64,linux/arm64 -t browser-grid-fpservice ./fpservice --push

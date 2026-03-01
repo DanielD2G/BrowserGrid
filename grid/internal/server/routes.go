@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DanielD2G/stealthgrid/internal/fingerprint"
-	"github.com/DanielD2G/stealthgrid/internal/metrics"
-	"github.com/DanielD2G/stealthgrid/internal/proxy"
-	"github.com/DanielD2G/stealthgrid/internal/worker"
+	"github.com/DanielD2G/browsergrid/internal/fingerprint"
+	"github.com/DanielD2G/browsergrid/internal/metrics"
+	"github.com/DanielD2G/browsergrid/internal/proxy"
+	"github.com/DanielD2G/browsergrid/internal/worker"
 )
 
 var (

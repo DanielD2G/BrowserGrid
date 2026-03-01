@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	ctxstore "github.com/DanielD2G/stealthgrid/internal/context"
-	"github.com/DanielD2G/stealthgrid/internal/fingerprint"
-	"github.com/DanielD2G/stealthgrid/internal/worker"
+	ctxstore "github.com/DanielD2G/browsergrid/internal/context"
+	"github.com/DanielD2G/browsergrid/internal/fingerprint"
+	"github.com/DanielD2G/browsergrid/internal/worker"
 	"github.com/google/uuid"
 )
 
@@ -84,7 +84,7 @@ func (sw *statusWriter) Flush() {
 	}
 }
 
-// Server is the StealthGrid HTTP/WS server.
+// Server is the BrowserGrid HTTP/WS server.
 type Server struct {
 	pool           *worker.Pool
 	fpGen          *fingerprint.Generator

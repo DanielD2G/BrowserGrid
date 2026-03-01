@@ -1,4 +1,4 @@
-module github.com/DanielD2G/stealthgrid
+module github.com/DanielD2G/browsergrid
 
 go 1.23
 

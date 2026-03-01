@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	ctxstore "github.com/DanielD2G/stealthgrid/internal/context"
-	"github.com/DanielD2G/stealthgrid/internal/fingerprint"
-	"github.com/DanielD2G/stealthgrid/internal/metrics"
-	"github.com/DanielD2G/stealthgrid/internal/session"
+	ctxstore "github.com/DanielD2G/browsergrid/internal/context"
+	"github.com/DanielD2G/browsergrid/internal/fingerprint"
+	"github.com/DanielD2G/browsergrid/internal/metrics"
+	"github.com/DanielD2G/browsergrid/internal/session"
 )
 
 const (

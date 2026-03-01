@@ -4,7 +4,7 @@ from typing import Optional
 
 @dataclass
 class SessionConfig:
-    """Configuration for a Stealth Grid browser session."""
+    """Configuration for a Browser Grid browser session."""
     os: Optional[str] = None           # windows, macos, linux
     headless: Optional[bool] = None
     proxy_server: Optional[str] = None

@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DanielD2G/stealthgrid/internal/fingerprint"
-	"github.com/DanielD2G/stealthgrid/internal/session"
+	"github.com/DanielD2G/browsergrid/internal/fingerprint"
+	"github.com/DanielD2G/browsergrid/internal/session"
 )
 
 // Worker manages a single browser subprocess.

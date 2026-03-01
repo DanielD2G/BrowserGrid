@@ -1,4 +1,4 @@
-# StealthGrid
+# BrowserGrid
 
 Multi-browser grid with automatic fingerprint injection. Manage pools of **Camoufox**, **Chromium**, and **Firefox** instances — each with a unique, realistic browser fingerprint — through a single API.
 
@@ -45,8 +45,8 @@ Each browser gets a unique, consistent fingerprint per session. Camoufox provide
 ## Quick Start
 
 ```bash
-git clone https://github.com/DanielD2G/StealthGrid.git
-cd StealthGrid
+git clone https://github.com/DanielD2G/BrowserGrid.git
+cd BrowserGrid
 docker compose build
 docker compose up -d
 ```
@@ -68,21 +68,21 @@ pip install ./sdk
 ### Basic — Context Manager
 
 ```python
-from stealth_grid import StealthGrid
+from browser_grid import BrowserGrid
 
 # Camoufox (default) — deepest fingerprint spoofing
-with StealthGrid("http://localhost:9090").configure(os="windows") as ctx:
+with BrowserGrid("http://localhost:9090").configure(os="windows") as ctx:
     page = ctx.new_page()
     page.goto("https://example.com")
     page.screenshot(path="screenshot.png")
 
 # Chromium
-with StealthGrid("http://localhost:9090").configure(browser_type="chromium", os="macos") as ctx:
+with BrowserGrid("http://localhost:9090").configure(browser_type="chromium", os="macos") as ctx:
     page = ctx.new_page()
     page.goto("https://example.com")
 
 # Firefox (Playwright's Firefox, not Camoufox)
-with StealthGrid("http://localhost:9090").configure(browser_type="firefox", os="linux") as ctx:
+with BrowserGrid("http://localhost:9090").configure(browser_type="firefox", os="linux") as ctx:
     page = ctx.new_page()
     page.goto("https://example.com")
 ```
@@ -92,9 +92,9 @@ The context manager returns a Playwright `BrowserContext` with the fingerprint a
 ### Async
 
 ```python
-from stealth_grid import AsyncStealthGrid
+from browser_grid import AsyncBrowserGrid
 
-async with AsyncStealthGrid("http://localhost:9090").configure(browser_type="chromium", os="windows") as ctx:
+async with AsyncBrowserGrid("http://localhost:9090").configure(browser_type="chromium", os="windows") as ctx:
     page = await ctx.new_page()
     await page.goto("https://example.com")
 ```
@@ -104,10 +104,10 @@ async with AsyncStealthGrid("http://localhost:9090").configure(browser_type="chr
 Use `get_session()` when you need direct access to the connection details:
 
 ```python
-from stealth_grid import StealthGrid
+from browser_grid import BrowserGrid
 from playwright.sync_api import sync_playwright
 
-grid = StealthGrid("http://localhost:9090")
+grid = BrowserGrid("http://localhost:9090")
 session = grid.configure(browser_type="chromium", os="windows").get_session()
 
 print(session.browser_type)      # "chromium"
@@ -134,14 +134,14 @@ grid.kill()  # destroy the session
 For integrations that just need the raw WebSocket URL:
 
 ```python
-ws = StealthGrid("http://localhost:9090").configure(os="windows").get_ws()
+ws = BrowserGrid("http://localhost:9090").configure(os="windows").get_ws()
 # "ws://localhost:9090/ws?session_id=abc-123"
 ```
 
 ### All Configuration Options
 
 ```python
-from stealth_grid import StealthGrid, SessionConfig
+from browser_grid import BrowserGrid, SessionConfig
 
 config = SessionConfig(
     browser_type="camoufox",   # "camoufox" | "chromium" | "firefox"
@@ -157,7 +157,7 @@ config = SessionConfig(
     humanize=True,             # human-like mouse/keyboard timing
 )
 
-with StealthGrid("http://localhost:9090").configure(config) as ctx:
+with BrowserGrid("http://localhost:9090").configure(config) as ctx:
     page = ctx.new_page()
     page.goto("https://example.com")
 ```
@@ -170,7 +170,7 @@ docker compose up -d  # set API_KEY env var
 ```
 
 ```python
-grid = StealthGrid("http://localhost:9090", api_key="your-secret-key")
+grid = BrowserGrid("http://localhost:9090", api_key="your-secret-key")
 ```
 
 ### Persistent Contexts
@@ -179,7 +179,7 @@ Use `context_key` to reuse the same fingerprint and cookies across sessions. The
 
 ```python
 # Session 1: browse and accumulate cookies
-with StealthGrid("http://localhost:9090").configure(
+with BrowserGrid("http://localhost:9090").configure(
     context_key="my-user", browser_type="chromium", os="windows"
 ) as ctx:
     page = ctx.new_page()
@@ -187,7 +187,7 @@ with StealthGrid("http://localhost:9090").configure(
     # ... login, cookies are saved automatically on exit
 
 # Session 2: same fingerprint, cookies restored
-with StealthGrid("http://localhost:9090").configure(
+with BrowserGrid("http://localhost:9090").configure(
     context_key="my-user", browser_type="chromium"
 ) as ctx:
     page = ctx.new_page()
@@ -289,7 +289,7 @@ grid:
 ### CLI Flags
 
 ```bash
-stealth-grid \
+browser-grid \
   --host 0.0.0.0 \
   --port 9090 \
   --max-workers 20 \
@@ -470,9 +470,9 @@ Validated result: 732 sessions over 45 min, 0 failures, stable memory (~5-7 GB u
 ### File Structure
 
 ```
-StealthGrid/
+BrowserGrid/
 ├── grid/                          # Go server
-│   ├── cmd/stealth-grid/          # Binary entrypoint
+│   ├── cmd/browser-grid/          # Binary entrypoint
 │   ├── internal/
 │   │   ├── context/               # Persistent context storage (fingerprint + state)
 │   │   ├── fingerprint/           # FP generation + Playwright options builder
@@ -490,9 +490,9 @@ StealthGrid/
 │   ├── requirements.txt
 │   └── Dockerfile
 ├── sdk/                           # Python client SDK
-│   └── stealth_grid/
+│   └── browser_grid/
 │       ├── __init__.py
-│       ├── client.py              # StealthGrid / AsyncStealthGrid
+│       ├── client.py              # BrowserGrid / AsyncBrowserGrid
 │       └── types.py               # SessionConfig / SessionResult
 ├── docker/
 │   ├── Dockerfile.all             # All browsers
@@ -515,10 +515,11 @@ StealthGrid/
 
 ## Backward Compatibility
 
-The SDK provides aliases for the original CamoufoxGrid names:
+The SDK provides aliases for the original CamoufoxGrid and StealthGrid names:
 
 ```python
-from stealth_grid import CamoufoxGrid  # alias for StealthGrid
+from browser_grid import CamoufoxGrid  # alias for BrowserGrid
+from browser_grid import StealthGrid   # alias for BrowserGrid
 ```
 
 The `get_ws()` method still works for WebSocket-only usage.

@@ -5,7 +5,7 @@ FROM golang:1.23-alpine AS go-builder
 
 WORKDIR /build
 COPY grid/ ./grid/
-RUN cd grid && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /build/stealth-grid ./cmd/stealth-grid/
+RUN cd grid && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /build/browser-grid ./cmd/browser-grid/
 
 # ==============================================
 # Stage 2: Runtime — Camoufox only
@@ -30,17 +30,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 ENV CAMOUFOX_PATH=/opt/camoufox/camoufox-bin
 
-COPY launchServer.js /opt/stealth-grid/launchServer.js
-COPY --from=go-builder /build/stealth-grid /usr/local/bin/stealth-grid
+COPY launchServer.js /opt/browser-grid/launchServer.js
+COPY --from=go-builder /build/browser-grid /usr/local/bin/browser-grid
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
 RUN useradd -r -m -s /bin/bash stealth \
-    && chown -R stealth:stealth /opt/stealth-grid /tmp
+    && chown -R stealth:stealth /opt/browser-grid /tmp
 
 USER stealth
 
 EXPOSE 9090
 
 ENTRYPOINT ["/entrypoint.sh"]
-CMD ["stealth-grid"]
+CMD ["browser-grid"]

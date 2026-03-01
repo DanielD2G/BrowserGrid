@@ -1,5 +1,5 @@
 """
-StealthGrid — RAM consumption measurement per browser type.
+BrowserGrid — RAM consumption measurement per browser type.
 
 Restarts the container between each browser to get clean baselines.
 Creates 3 instances per browser and reports per-instance RAM delta.
