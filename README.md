@@ -16,6 +16,24 @@ SDK  ──POST /api/sessions──▶  Grid  ──▶  fpservice (generates fi
 SDK  ◀── BrowserContext ◀─┘
 ```
 
+## Anti-Detection Results
+
+Tested against CreepJS and BrowserScan — the two most rigorous fingerprint detection tools available.
+
+### CreepJS
+
+| Camoufox | Chromium | Firefox |
+|----------|----------|---------|
+| ![Camoufox CreepJS](docs/screenshots/camoufox-creepjs.png) | ![Chromium CreepJS](docs/screenshots/chromium-creepjs.png) | ![Firefox CreepJS](docs/screenshots/firefox-creepjs.png) |
+
+### BrowserScan
+
+| Camoufox | Chromium | Firefox |
+|----------|----------|---------|
+| ![Camoufox BrowserScan](docs/screenshots/camoufox-browserscan.png) | ![Chromium BrowserScan](docs/screenshots/chromium-browserscan.png) | ![Firefox BrowserScan](docs/screenshots/firefox-browserscan.png) |
+
+Each browser gets a unique, consistent fingerprint per session. Camoufox provides the deepest spoofing (C++ level), while Chromium and Firefox use Playwright context options and init scripts.
+
 ## Fingerprint Injection Depth
 
 | Browser | Method | What gets spoofed |
