@@ -1,0 +1,7 @@
+flask==3.1.*
+browserforge>=1.2.1
+gunicorn==23.*
+orjson
+pyyaml
+numpy
+camoufox

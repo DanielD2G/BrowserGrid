@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StealthGrid</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        background: 'hsl(240 10% 3.9%)',
+        foreground: 'hsl(0 0% 98%)',
+        card: 'hsl(240 10% 7%)',
+        'card-foreground': 'hsl(0 0% 98%)',
+        border: 'hsl(240 3.7% 15.9%)',
+        muted: 'hsl(240 3.7% 15.9%)',
+        'muted-foreground': 'hsl(240 5% 64.9%)',
+        accent: 'hsl(240 3.7% 15.9%)',
+        destructive: 'hsl(0 62.8% 30.6%)',
+      }
+    }
+  }
+}
+</script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+  body { font-family: 'Inter', sans-serif; background: hsl(240 10% 3.9%); color: hsl(0 0% 98%); }
+  .mono { font-family: 'JetBrains Mono', monospace; }
+  .fade-in { animation: fadeIn 0.3s ease-in; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+  .pulse-dot { animation: pulse-dot 2s ease-in-out infinite; }
+  .stat-value { transition: all 0.3s ease; }
+  tr { transition: background-color 0.15s ease; }
+</style>
+</head>
+<body class="min-h-screen p-6 md:p-10 max-w-7xl mx-auto">
+
+  <!-- Header -->
+  <header class="flex items-center justify-between mb-8">
+    <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="text-muted-foreground">
+          <rect x="2" y="3" width="20" height="14" rx="2"/>
+          <path d="M8 21h8M12 17v4"/>
+        </svg>
+        <h1 class="text-xl font-semibold tracking-tight">StealthGrid</h1>
+      </div>
+      <div id="health-badge" class="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border border-border bg-card">
+        <span id="health-dot" class="w-1.5 h-1.5 rounded-full bg-muted-foreground"></span>
+        <span id="health-text" class="text-muted-foreground">connecting...</span>
+      </div>
+    </div>
+    <div class="text-xs text-muted-foreground mono" id="last-update">—</div>
+  </header>
+
+  <!-- Stats -->
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
+    <div class="bg-card border border-border rounded-lg p-4">
+      <div class="text-xs text-muted-foreground mb-1">Active Sessions</div>
+      <div class="text-2xl font-semibold mono stat-value" id="stat-active">—</div>
+    </div>
+    <div class="bg-card border border-border rounded-lg p-4">
+      <div class="text-xs text-muted-foreground mb-1">Connected</div>
+      <div class="text-2xl font-semibold mono stat-value" id="stat-connected">—</div>
+    </div>
+    <div class="bg-card border border-border rounded-lg p-4">
+      <div class="text-xs text-muted-foreground mb-1">Available Slots</div>
+      <div class="text-2xl font-semibold mono stat-value" id="stat-available">—</div>
+    </div>
+    <div class="bg-card border border-border rounded-lg p-4">
+      <div class="text-xs text-muted-foreground mb-1">Max Workers</div>
+      <div class="text-2xl font-semibold mono stat-value" id="stat-max">—</div>
+    </div>
+  </div>
+
+  <!-- Capacity bar -->
+  <div class="mb-8">
+    <div class="flex items-center justify-between text-xs text-muted-foreground mb-2">
+      <span>Pool Capacity</span>
+      <span id="capacity-pct">—</span>
+    </div>
+    <div class="w-full h-1.5 bg-muted rounded-full overflow-hidden">
+      <div id="capacity-bar" class="h-full bg-foreground/20 rounded-full transition-all duration-500 ease-out" style="width:0%"></div>
+    </div>
+  </div>
+
+  <!-- Sessions table -->
+  <div class="bg-card border border-border rounded-lg overflow-hidden">
+    <div class="px-4 py-3 border-b border-border flex items-center justify-between">
+      <h2 class="text-sm font-medium">Sessions</h2>
+      <span class="text-xs text-muted-foreground mono" id="session-count">0 sessions</span>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="border-b border-border text-xs text-muted-foreground">
+            <th class="text-left px-4 py-2.5 font-medium">ID</th>
+            <th class="text-left px-4 py-2.5 font-medium">Browser</th>
+            <th class="text-left px-4 py-2.5 font-medium">Status</th>
+            <th class="text-left px-4 py-2.5 font-medium">Context</th>
+            <th class="text-left px-4 py-2.5 font-medium">Duration</th>
+            <th class="text-right px-4 py-2.5 font-medium"></th>
+          </tr>
+        </thead>
+        <tbody id="sessions-body">
+          <tr><td colspan="6" class="px-4 py-8 text-center text-muted-foreground text-sm">No active sessions</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+<script>
+const params = new URLSearchParams(window.location.search);
+const apiKey = params.get('api_key') || '';
+const headers = apiKey ? { 'Authorization': `Bearer ${apiKey}` } : {};
+
+function $(id) { return document.getElementById(id); }
+
+function duration(iso) {
+  const ms = Date.now() - new Date(iso).getTime();
+  const s = Math.floor(ms / 1000);
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ${s % 60}s`;
+  const h = Math.floor(m / 60);
+  return `${h}h ${m % 60}m`;
+}
+
+function browserIcon(type) {
+  const colors = { camoufox: '#f97316', chromium: '#3b82f6', firefox: '#f59e0b' };
+  const c = colors[type] || '#6b7280';
+  return `<span class="inline-flex items-center gap-1.5">
+    <span class="w-2 h-2 rounded-full" style="background:${c}"></span>
+    <span>${type}</span>
+  </span>`;
+}
+
+function statusBadge(connected) {
+  if (connected) {
+    return `<span class="inline-flex items-center gap-1.5 text-xs px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+      <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-dot"></span>live
+    </span>`;
+  }
+  return `<span class="inline-flex items-center gap-1.5 text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border">idle</span>`;
+}
+
+async function killSession(id) {
+  if (!confirm(`Destroy session ${id.slice(0,8)}...?`)) return;
+  try {
+    await fetch(`/api/sessions/${id}`, { method: 'DELETE', headers });
+    refresh();
+  } catch(e) { console.error(e); }
+}
+
+async function refresh() {
+  try {
+    const [statsRes, sessionsRes, healthRes] = await Promise.all([
+      fetch('/api/stats', { headers }),
+      fetch('/api/sessions', { headers }),
+      fetch('/api/health'),
+    ]);
+
+    if (statsRes.ok) {
+      const stats = await statsRes.json();
+      $('stat-active').textContent = stats.active_sessions;
+      $('stat-connected').textContent = stats.connected_sessions;
+      $('stat-available').textContent = stats.available_slots;
+      $('stat-max').textContent = stats.max_workers;
+
+      const pct = stats.max_workers > 0 ? Math.round((stats.active_sessions / stats.max_workers) * 100) : 0;
+      $('capacity-pct').textContent = `${pct}%`;
+      $('capacity-bar').style.width = `${pct}%`;
+
+      if (pct > 80) {
+        $('capacity-bar').className = 'h-full bg-red-500/60 rounded-full transition-all duration-500 ease-out';
+      } else if (pct > 50) {
+        $('capacity-bar').className = 'h-full bg-amber-500/40 rounded-full transition-all duration-500 ease-out';
+      } else {
+        $('capacity-bar').className = 'h-full bg-foreground/20 rounded-full transition-all duration-500 ease-out';
+      }
+    }
+
+    if (sessionsRes.ok) {
+      const data = await sessionsRes.json();
+      const sessions = data.sessions || [];
+      $('session-count').textContent = `${sessions.length} session${sessions.length !== 1 ? 's' : ''}`;
+
+      if (sessions.length === 0) {
+        $('sessions-body').innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-muted-foreground text-sm">No active sessions</td></tr>';
+      } else {
+        sessions.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+        $('sessions-body').innerHTML = sessions.map(s => `
+          <tr class="border-b border-border/50 hover:bg-muted/30">
+            <td class="px-4 py-2.5 mono text-xs text-muted-foreground">${s.id.slice(0, 8)}</td>
+            <td class="px-4 py-2.5 text-xs">${browserIcon(s.browser_type)}</td>
+            <td class="px-4 py-2.5">${statusBadge(s.connected)}</td>
+            <td class="px-4 py-2.5 mono text-xs ${s.context_key ? 'text-foreground' : 'text-muted-foreground/40'}">${s.context_key || '—'}</td>
+            <td class="px-4 py-2.5 mono text-xs text-muted-foreground">${duration(s.created_at)}</td>
+            <td class="px-4 py-2.5 text-right">
+              <button onclick="killSession('${s.id}')" class="text-xs text-muted-foreground hover:text-red-400 transition-colors px-2 py-1 rounded hover:bg-red-500/10" title="Destroy session">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              </button>
+            </td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    if (healthRes.ok) {
+      const health = await healthRes.json();
+      const ok = health.status === 'healthy';
+      const warn = health.status === 'degraded';
+      $('health-dot').className = `w-1.5 h-1.5 rounded-full ${ok ? 'bg-emerald-400 pulse-dot' : warn ? 'bg-amber-400 pulse-dot' : 'bg-red-400'}`;
+      $('health-text').textContent = health.status;
+      $('health-text').className = ok ? 'text-emerald-400' : warn ? 'text-amber-400' : 'text-red-400';
+    }
+
+    $('last-update').textContent = new Date().toLocaleTimeString();
+  } catch(e) {
+    $('health-dot').className = 'w-1.5 h-1.5 rounded-full bg-red-400';
+    $('health-text').textContent = 'offline';
+    $('health-text').className = 'text-red-400';
+    console.error(e);
+  }
+}
+
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>

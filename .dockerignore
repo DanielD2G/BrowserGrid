@@ -1,0 +1,10 @@
+tests/
+.git/
+*.png
+sdk/
+README.md
+.github/
+Makefile
+*.md
+.dockerignore
+docker-compose.yml

@@ -1,0 +1,33 @@
+# Go
+grid/stealth-grid
+*.exe
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+dist/
+build/
+.venv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+
+# Docker
+*.log
+
+# Data files pulled at build time
+fpservice/data/webgl_data.db
+
+# Test output (screenshots, reports)
+tests/reliability_audit/
+tests/long_stress/
+tests/camoufox/
+tests/chromium/
+tests/firefox/
+test-*.png
