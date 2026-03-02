@@ -21,20 +21,6 @@ const (
 	viewportHeight = 1080
 )
 
-// cdpButton maps JS button codes to CDP button names.
-func cdpButton(btn int) string {
-	switch btn {
-	case 0:
-		return "left"
-	case 1:
-		return "middle"
-	case 2:
-		return "right"
-	default:
-		return "none"
-	}
-}
-
 // xdotoolButton maps JS button codes to xdotool button numbers.
 func xdotoolButton(btn int) string {
 	switch btn {

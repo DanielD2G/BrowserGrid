@@ -44,20 +44,42 @@ Each browser gets a unique, consistent fingerprint per session. Camoufox provide
 
 ## Quick Start
 
+### All Browsers (default)
+
 ```bash
 git clone https://github.com/DanielD2G/BrowserGrid.git
 cd BrowserGrid
-docker compose build
 docker compose up -d
 ```
 
-Verify:
+This uses `docker/Dockerfile.all` which includes Camoufox, Chromium, and Firefox — all precompiled and ready to use.
+
+### Single Browser
+
+For smaller images, use a browser-specific Dockerfile:
+
+```yaml
+# docker-compose.yml
+services:
+  grid:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.camoufox  # or .chromium, .firefox
+```
+
+```bash
+docker compose build && docker compose up -d
+```
+
+### Verify
 
 ```bash
 curl http://localhost:9090/api/health
 ```
 
-Install the SDK:
+Open `http://localhost:9090` for the dashboard with live view.
+
+### Install the SDK
 
 ```bash
 pip install ./sdk
