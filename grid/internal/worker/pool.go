@@ -192,7 +192,7 @@ func (p *Pool) CreateSession(opts fingerprint.SessionConfig) (*session.Session, 
 	}
 
 	// Create the session.
-	sess := session.New(port, w.WSEndpoint, fpConfig, browserType, contextOptions, initScripts, contextKey)
+	sess := session.New(port, w.WSEndpoint, fpConfig, browserType, contextOptions, initScripts, contextKey, w.BrowserPID, w.DisplayNum, w.DownloadDir)
 	w.Session = sess
 
 	p.mu.Lock()
@@ -315,7 +315,7 @@ func (p *Pool) cleanupIdleSessions() {
 
 	for _, id := range toRemove {
 		slog.Info("cleaning up idle/dead/disconnected session", "session_id", id)
-		p.DestroySession(id)
+		_ = p.DestroySession(id)
 	}
 }
 
@@ -363,7 +363,7 @@ func (p *Pool) Shutdown() {
 	p.mu.Unlock()
 
 	for _, id := range ids {
-		p.DestroySession(id)
+		_ = p.DestroySession(id)
 	}
 }
 

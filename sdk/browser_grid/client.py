@@ -1,12 +1,13 @@
 import asyncio
 import logging
 import time
+from pathlib import Path
 
 import httpx
 from playwright.sync_api import sync_playwright, BrowserContext
 from playwright.async_api import async_playwright
 from dataclasses import asdict
-from typing import Optional
+from typing import List, Optional, Union
 
 from .types import SessionConfig, SessionResult
 
@@ -164,6 +165,47 @@ class BrowserGrid:
         data = self._create_session()
         self._session_id = data["id"]
         return data["ws_endpoint"]
+
+    def list_downloads(self, session_id: Optional[str] = None) -> List[dict]:
+        """List downloaded files for a session.
+
+        Returns a list of dicts with 'name', 'size', and 'modified' keys.
+        """
+        sid = session_id or self._session_id
+        if not sid:
+            raise ValueError("No session_id provided and no active session")
+        resp = httpx.get(
+            f"{self.grid_url}/api/sessions/{sid}/downloads",
+            headers=self.headers,
+            timeout=30,
+        )
+        resp.raise_for_status()
+        return resp.json().get("files", [])
+
+    def get_download(self, filename: str, session_id: Optional[str] = None) -> bytes:
+        """Download a file's contents as bytes."""
+        sid = session_id or self._session_id
+        if not sid:
+            raise ValueError("No session_id provided and no active session")
+        resp = httpx.get(
+            f"{self.grid_url}/api/sessions/{sid}/downloads/{filename}",
+            headers=self.headers,
+            timeout=60,
+        )
+        resp.raise_for_status()
+        return resp.content
+
+    def save_download(
+        self, filename: str, dest: Union[str, Path], session_id: Optional[str] = None
+    ) -> Path:
+        """Download a file and save it locally. Returns the saved path."""
+        data = self.get_download(filename, session_id)
+        dest = Path(dest)
+        if dest.is_dir():
+            dest = dest / filename
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+        return dest
 
     def kill(self):
         """Destroy the active session."""
@@ -325,6 +367,49 @@ class AsyncBrowserGrid:
         data = await self._create_session()
         self._session_id = data["id"]
         return data["ws_endpoint"]
+
+    async def list_downloads(self, session_id: Optional[str] = None) -> List[dict]:
+        """List downloaded files for a session.
+
+        Returns a list of dicts with 'name', 'size', and 'modified' keys.
+        """
+        sid = session_id or self._session_id
+        if not sid:
+            raise ValueError("No session_id provided and no active session")
+        async with httpx.AsyncClient() as client:
+            resp = await client.get(
+                f"{self.grid_url}/api/sessions/{sid}/downloads",
+                headers=self.headers,
+                timeout=30,
+            )
+        resp.raise_for_status()
+        return resp.json().get("files", [])
+
+    async def get_download(self, filename: str, session_id: Optional[str] = None) -> bytes:
+        """Download a file's contents as bytes."""
+        sid = session_id or self._session_id
+        if not sid:
+            raise ValueError("No session_id provided and no active session")
+        async with httpx.AsyncClient() as client:
+            resp = await client.get(
+                f"{self.grid_url}/api/sessions/{sid}/downloads/{filename}",
+                headers=self.headers,
+                timeout=60,
+            )
+        resp.raise_for_status()
+        return resp.content
+
+    async def save_download(
+        self, filename: str, dest: Union[str, Path], session_id: Optional[str] = None
+    ) -> Path:
+        """Download a file and save it locally. Returns the saved path."""
+        data = await self.get_download(filename, session_id)
+        dest = Path(dest)
+        if dest.is_dir():
+            dest = dest / filename
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+        return dest
 
     async def kill(self):
         """Destroy the active session."""

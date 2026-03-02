@@ -44,20 +44,42 @@ Each browser gets a unique, consistent fingerprint per session. Camoufox provide
 
 ## Quick Start
 
+### All Browsers (default)
+
 ```bash
 git clone https://github.com/DanielD2G/BrowserGrid.git
 cd BrowserGrid
-docker compose build
 docker compose up -d
 ```
 
-Verify:
+This uses `docker/Dockerfile.all` which includes Camoufox, Chromium, and Firefox — all precompiled and ready to use.
+
+### Single Browser
+
+For smaller images, use a browser-specific Dockerfile:
+
+```yaml
+# docker-compose.yml
+services:
+  grid:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.camoufox  # or .chromium, .firefox
+```
+
+```bash
+docker compose build && docker compose up -d
+```
+
+### Verify
 
 ```bash
 curl http://localhost:9090/api/health
 ```
 
-Install the SDK:
+Open `http://localhost:9090` for the dashboard with live view.
+
+### Install the SDK
 
 ```bash
 pip install ./sdk
@@ -236,6 +258,68 @@ GET /ws?session_id=abc-123        # reconnect to existing session
 GET /ws?os=windows&browser_type=chromium  # create + connect in one step
 ```
 
+### Per-Session Downloads
+
+Each session has a dedicated download directory. Files downloaded by the browser are accessible via the API while the session is active.
+
+**List downloads:**
+
+```bash
+curl http://localhost:9090/api/sessions/{id}/downloads
+```
+
+```json
+{
+  "session_id": "abc-123",
+  "files": [{"name": "report.pdf", "size": 245760, "modified": "2026-03-02T21:30:00Z"}],
+  "count": 1
+}
+```
+
+**Download a file:**
+
+```bash
+curl -O http://localhost:9090/api/sessions/{id}/downloads/report.pdf
+```
+
+Returns the file with `Content-Disposition: attachment` and auto-detected content type. Path traversal attempts are blocked.
+
+**SDK usage:**
+
+```python
+from browser_grid import BrowserGrid
+
+grid = BrowserGrid("http://localhost:9090")
+
+with grid.configure(browser_type="camoufox") as ctx:
+    page = ctx.new_page()
+    page.goto("https://example.com/export")
+    # ... trigger a download in the browser ...
+
+    # List files downloaded by this session
+    files = grid.list_downloads()
+    print(files)  # [{"name": "report.pdf", "size": 245760, "modified": "..."}]
+
+    # Get file contents as bytes
+    data = grid.get_download("report.pdf")
+
+    # Save directly to disk
+    grid.save_download("report.pdf", "./downloads/")
+```
+
+Async variant:
+
+```python
+from browser_grid import AsyncBrowserGrid
+
+grid = AsyncBrowserGrid("http://localhost:9090")
+
+async with grid.configure(browser_type="camoufox") as ctx:
+    # ... trigger download ...
+    files = await grid.list_downloads()
+    await grid.save_download(files[0]["name"], "./downloads/")
+```
+
 ### Other Endpoints
 
 | Method | Path | Description |
@@ -243,11 +327,25 @@ GET /ws?os=windows&browser_type=chromium  # create + connect in one step
 | `GET` | `/api/sessions` | List all active sessions |
 | `GET` | `/api/sessions/{id}` | Get session details |
 | `DELETE` | `/api/sessions/{id}` | Destroy a session |
+| `GET` | `/api/sessions/{id}/downloads` | List downloaded files |
+| `GET` | `/api/sessions/{id}/downloads/{filename}` | Download a file |
 | `GET` | `/api/contexts/{key}` | Get context info (exists, has_fingerprint, has_state) |
 | `PUT` | `/api/contexts/{key}/state` | Save storage state for a context |
 | `DELETE` | `/api/contexts/{key}` | Delete a persistent context |
 | `GET` | `/api/health` | Health check (includes fpservice status) |
 | `GET` | `/api/stats` | Pool stats (active, max, available) |
+
+## Live View
+
+The dashboard at `http://localhost:9090` includes a real-time live view of any active session. Each browser runs on its own Xvfb display, and the dashboard streams JPEG frames over WebSocket at up to 10 FPS.
+
+Features:
+- **Screen streaming** — watch what the browser is rendering in real time
+- **Mouse & keyboard input** — click, type, and scroll directly in the live view
+- **Navigation controls** — URL bar, back/forward, reload from the dashboard
+- **Session list** — see all active sessions with status, browser type, and duration
+
+Click the eye icon next to any session in the dashboard to open its live view. Disable in production with `LIVE_VIEW=false`.
 
 ## Docker Images
 
@@ -285,6 +383,7 @@ grid:
 | `CONTEXT_STORE_DIR` | `/data/contexts` | Directory for persistent context storage |
 | `CHROMIUM_ARGS` | _(defaults)_ | Comma-separated Chromium flags (see below). `none` = no extra flags |
 | `HEADLESS` | `false` | Run browsers headless |
+| `LIVE_VIEW` | `true` | Enable live view screen streaming (disable in production) |
 
 ### CLI Flags
 
@@ -476,6 +575,7 @@ BrowserGrid/
 │   ├── internal/
 │   │   ├── context/               # Persistent context storage (fingerprint + state)
 │   │   ├── fingerprint/           # FP generation + Playwright options builder
+│   │   ├── screencast/            # Live view (X11 capture, input dispatch)
 │   │   ├── server/                # HTTP/WS server + routes + dashboard
 │   │   ├── session/               # Session lifecycle
 │   │   ├── worker/                # Browser process management + pool
@@ -508,6 +608,7 @@ BrowserGrid/
     ├── test_persistent_context.py # Context persistence (fingerprint + storage state)
     ├── test_reliability_audit.py  # 4-phase concurrent browser reliability audit
     ├── test_sdk_retry.py          # SDK retry logic
+    ├── test_downloads.py          # Per-session download retrieval
     ├── test_stale_cleanup.py      # Idle session cleanup
     ├── long_stress_test.py        # 30-60 min stress test with mixed close modes
     └── stress_test.py             # Concurrent session benchmarks

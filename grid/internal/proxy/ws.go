@@ -102,9 +102,9 @@ func Bidirectional(clientConn, workerConn *websocket.Conn, onActivity func()) {
 	client := &safeConn{Conn: clientConn}
 
 	// Set initial read deadline and pong handler on the client connection.
-	clientConn.SetReadDeadline(time.Now().Add(pongTimeout))
+	_ = clientConn.SetReadDeadline(time.Now().Add(pongTimeout))
 	clientConn.SetPongHandler(func(string) error {
-		clientConn.SetReadDeadline(time.Now().Add(pongTimeout))
+		_ = clientConn.SetReadDeadline(time.Now().Add(pongTimeout))
 		return nil
 	})
 
@@ -128,6 +128,7 @@ func Bidirectional(clientConn, workerConn *websocket.Conn, onActivity func()) {
 	// client -> worker
 	go func() {
 		defer close(done)
+		defer workerConn.Close() // unblock main loop when client disconnects
 		for {
 			msgType, msg, err := clientConn.ReadMessage()
 			if err != nil {
@@ -161,7 +162,7 @@ func Bidirectional(clientConn, workerConn *websocket.Conn, onActivity func()) {
 	}
 
 	// Send a clean close frame to the client before tearing down.
-	client.SafeWriteControl(
+	_ = client.SafeWriteControl(
 		websocket.CloseMessage,
 		websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""),
 		time.Now().Add(5*time.Second),

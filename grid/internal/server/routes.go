@@ -10,14 +10,19 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 
+	"strconv"
+
 	"github.com/DanielD2G/browsergrid/internal/fingerprint"
 	"github.com/DanielD2G/browsergrid/internal/metrics"
 	"github.com/DanielD2G/browsergrid/internal/proxy"
+	"github.com/DanielD2G/browsergrid/internal/screencast"
 	"github.com/DanielD2G/browsergrid/internal/worker"
+	"github.com/gorilla/websocket"
 )
 
 var (
@@ -64,6 +69,9 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 
 	// WebSocket endpoints.
 	mux.HandleFunc("/ws", s.authMiddleware(s.handleWS))
+	if s.screenMgr != nil {
+		mux.HandleFunc("/ws/screen", s.authMiddleware(s.handleScreenWS))
+	}
 
 	// REST API.
 	mux.HandleFunc("/api/sessions", s.authMiddleware(s.handleSessions))
@@ -81,7 +89,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(dashboardHTML)
+	_, _ = w.Write(dashboardHTML)
 }
 
 // handleWS handles WebSocket connections.
@@ -180,7 +188,10 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	var opts fingerprint.SessionConfig
 	if r.Body != nil {
 		defer r.Body.Close()
-		json.NewDecoder(r.Body).Decode(&opts)
+		if err := json.NewDecoder(r.Body).Decode(&opts); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+			return
+		}
 	}
 
 	if errMsg := validateSessionConfig(opts); errMsg != "" {
@@ -234,14 +245,32 @@ func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleSessionByID handles GET/DELETE /api/sessions/{id}.
+// handleSessionByID handles GET/DELETE /api/sessions/{id} and sub-resources.
 func (s *Server) handleSessionByID(w http.ResponseWriter, r *http.Request) {
-	// Extract session ID from path: /api/sessions/{id}
+	// Extract session ID and optional sub-path from: /api/sessions/{id}[/sub/path]
 	path := strings.TrimPrefix(r.URL.Path, "/api/sessions/")
-	sessionID := strings.TrimSuffix(path, "/")
+	path = strings.TrimSuffix(path, "/")
 
-	if sessionID == "" {
+	if path == "" {
 		http.Error(w, `{"error":"session id required"}`, http.StatusBadRequest)
+		return
+	}
+
+	// Split into sessionID and remaining sub-path.
+	sessionID := path
+	subPath := ""
+	if idx := strings.IndexByte(path, '/'); idx != -1 {
+		sessionID = path[:idx]
+		subPath = path[idx+1:]
+	}
+
+	// Route sub-resources.
+	if subPath == "downloads" || strings.HasPrefix(subPath, "downloads/") {
+		s.handleSessionDownloads(w, r, sessionID, strings.TrimPrefix(subPath, "downloads"))
+		return
+	}
+	if subPath != "" {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown sub-resource"})
 		return
 	}
 
@@ -255,6 +284,9 @@ func (s *Server) handleSessionByID(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, wkr.Session.Info())
 
 	case http.MethodDelete:
+		if s.screenMgr != nil {
+			s.screenMgr.StopSession(sessionID)
+		}
 		if err := s.pool.DestroySession(sessionID); err != nil {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 			return
@@ -264,6 +296,123 @@ func (s *Server) handleSessionByID(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
 	}
+}
+
+// handleSessionDownloads handles GET /api/sessions/{id}/downloads[/{filename}].
+func (s *Server) handleSessionDownloads(w http.ResponseWriter, r *http.Request, sessionID, filePath string) {
+	if r.Method != http.MethodGet {
+		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		return
+	}
+
+	wkr, ok := s.pool.GetSession(sessionID)
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "session not found"})
+		return
+	}
+
+	downloadDir := wkr.Session.DownloadDir
+	if downloadDir == "" {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no download directory configured"})
+		return
+	}
+
+	// Trim leading slash from filePath.
+	filePath = strings.TrimPrefix(filePath, "/")
+
+	if filePath == "" {
+		// List files in the download directory.
+		s.listDownloads(w, sessionID, downloadDir)
+		return
+	}
+
+	// Serve a specific file.
+	s.serveDownload(w, r, downloadDir, filePath)
+}
+
+// listDownloads returns a JSON list of files in the download directory.
+func (s *Server) listDownloads(w http.ResponseWriter, sessionID, downloadDir string) {
+	entries, err := os.ReadDir(downloadDir)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"session_id": sessionID,
+			"files":      []any{},
+			"count":      0,
+		})
+		return
+	}
+
+	type fileInfo struct {
+		Name     string `json:"name"`
+		Size     int64  `json:"size"`
+		Modified string `json:"modified"`
+	}
+
+	files := make([]fileInfo, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			continue
+		}
+		files = append(files, fileInfo{
+			Name:     entry.Name(),
+			Size:     info.Size(),
+			Modified: info.ModTime().UTC().Format(time.RFC3339),
+		})
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"session_id": sessionID,
+		"files":      files,
+		"count":      len(files),
+	})
+}
+
+// serveDownload streams a single file from the download directory with path traversal protection.
+func (s *Server) serveDownload(w http.ResponseWriter, r *http.Request, downloadDir, filename string) {
+	// Path traversal protection: use only the base name.
+	safeName := filepath.Base(filename)
+	if safeName == "." || safeName == "/" || safeName == ".." {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid filename"})
+		return
+	}
+
+	fullPath := filepath.Join(downloadDir, safeName)
+
+	// Double-check: resolved path must be under the download directory.
+	absPath, err := filepath.Abs(fullPath)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid path"})
+		return
+	}
+	absDir, err := filepath.Abs(downloadDir)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return
+	}
+	if !strings.HasPrefix(absPath, absDir+string(filepath.Separator)) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid filename"})
+		return
+	}
+
+	f, err := os.Open(fullPath)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "file not found"})
+		return
+	}
+	defer f.Close()
+
+	stat, err := f.Stat()
+	if err != nil || stat.IsDir() {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "file not found"})
+		return
+	}
+
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, safeName))
+	http.ServeContent(w, r, safeName, stat.ModTime(), f)
 }
 
 // handleHealth handles GET /api/health.
@@ -332,7 +481,9 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 
 // handleStats handles GET /api/stats.
 func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.pool.Stats())
+	stats := s.pool.Stats()
+	stats["live_view_enabled"] = s.screenMgr != nil
+	writeJSON(w, http.StatusOK, stats)
 }
 
 // sessionConfigFromQuery builds a SessionConfig from URL query parameters.
@@ -465,9 +616,84 @@ func (s *Server) handleContextState(w http.ResponseWriter, r *http.Request, key 
 	writeJSON(w, http.StatusOK, map[string]string{"status": "saved"})
 }
 
+// handleScreenWS handles WebSocket connections for live view screen streaming.
+// GET /ws/screen?session_id=<id>&fps=<n>
+func (s *Server) handleScreenWS(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	sessionID := q.Get("session_id")
+	if sessionID == "" {
+		http.Error(w, `{"error":"session_id required"}`, http.StatusBadRequest)
+		return
+	}
+
+	wkr, ok := s.pool.GetSession(sessionID)
+	if !ok {
+		http.Error(w, `{"error":"session not found"}`, http.StatusNotFound)
+		return
+	}
+
+	fps := 2.0
+	if v := q.Get("fps"); v != "" {
+		if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 && f <= 30 {
+			fps = f
+		}
+	}
+
+	conn, err := proxy.Upgrade(w, r)
+	if err != nil {
+		slog.Error("screen ws upgrade error", "error", err)
+		return
+	}
+	defer conn.Close()
+
+	sess := wkr.Session
+	frameCh, err := s.screenMgr.Subscribe(sessionID, sess.DisplayNum, fps)
+	if err != nil {
+		_ = conn.WriteMessage(websocket.TextMessage, []byte(fmt.Sprintf(`{"error":"%s"}`, err.Error())))
+		return
+	}
+	defer s.screenMgr.Unsubscribe(sessionID, frameCh)
+
+	slog.Info("screen ws connected", "session_id", sessionID)
+
+	// Read goroutine: handle input events from dashboard, detect disconnect.
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			msgType, data, err := conn.ReadMessage()
+			if err != nil {
+				return
+			}
+			// Text messages are input events (JSON).
+			if msgType == websocket.TextMessage {
+				var ev screencast.InputEvent
+				if json.Unmarshal(data, &ev) == nil {
+					s.screenMgr.SendInput(sessionID, ev)
+				}
+			}
+		}
+	}()
+
+	// Write loop: send JPEG frames as binary WebSocket messages.
+	for {
+		select {
+		case frame, ok := <-frameCh:
+			if !ok {
+				return
+			}
+			if err := conn.WriteMessage(websocket.BinaryMessage, frame); err != nil {
+				return
+			}
+		case <-done:
+			return
+		}
+	}
+}
+
 // writeJSON writes a JSON response.
 func writeJSON(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(data)
+	_ = json.NewEncoder(w).Encode(data)
 }
