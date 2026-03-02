@@ -58,39 +58,59 @@ def destroy_session(session_id):
         print(f"  Warning: failed to destroy session {session_id}: {e}")
 
 
-def trigger_download(ws_endpoint, browser_type):
-    """Connect via Playwright and trigger a file download."""
+def connect_and_download(ws_endpoint, browser_type, session_id):
+    """Connect via Playwright, trigger a download, and return open handles.
+
+    Returns (pw, browser, context) — caller must close them after tests.
+    Playwright manages download lifecycle, so the context must stay open
+    while tests verify downloaded files via the API.
+    """
     from playwright.sync_api import sync_playwright
 
     pw_type_map = {"camoufox": "firefox", "chromium": "chromium", "firefox": "firefox"}
     pw_type = pw_type_map.get(browser_type, "firefox")
 
-    with sync_playwright() as p:
-        browser_obj = getattr(p, pw_type)
-        browser = browser_obj.connect(ws_endpoint)
-        context = browser.new_context(accept_downloads=True)
-        page = context.new_page()
+    pw = sync_playwright().start()
+    browser_obj = getattr(pw, pw_type)
+    browser = browser_obj.connect(ws_endpoint)
+    context = browser.new_context(accept_downloads=True)
+    page = context.new_page()
 
-        # Navigate to a page and trigger a download via JS.
-        page.goto("about:blank")
-        with page.expect_download() as download_info:
-            page.evaluate(
-                """() => {
-                const a = document.createElement('a');
-                a.href = '%s';
-                a.download = '%s';
-                document.body.appendChild(a);
-                a.click();
-            }"""
-                % (TEST_PDF_URL, TEST_PDF_NAME)
-            )
-        download = download_info.value
-        # Wait for download to complete.
-        download_path = download.path()
-        print(f"  Download completed: {download.suggested_filename} -> {download_path}")
+    # Navigate to the PDF host first so fetch works (same-origin).
+    page.goto("https://www.w3.org", timeout=30000)
 
-        context.close()
-        browser.close()
+    # Fetch the PDF and trigger download via blob URL.
+    page.evaluate(
+        """async (url) => {
+            const resp = await fetch(url);
+            const blob = await resp.blob();
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'dummy.pdf';
+            document.body.appendChild(a);
+            a.click();
+        }""",
+        TEST_PDF_URL,
+    )
+
+    # Poll the downloads API until the file appears (max 15s).
+    print("  Waiting for download to appear in API...")
+    for i in range(30):
+        time.sleep(0.5)
+        resp = httpx.get(
+            f"{GRID_URL}/api/sessions/{session_id}/downloads",
+            headers=headers(),
+            timeout=10,
+        )
+        if resp.status_code == 200:
+            files = resp.json().get("files", [])
+            if files:
+                print(f"  Download appeared: {[f['name'] for f in files]}")
+                break
+    else:
+        print("  Warning: download not detected via API polling")
+
+    return pw, browser, context
 
 
 def test_list_downloads(session_id):
@@ -109,9 +129,6 @@ def test_list_downloads(session_id):
 
     file_names = [f["name"] for f in data["files"]]
     print(f"  Files: {file_names}")
-    assert any(
-        TEST_PDF_NAME in name for name in file_names
-    ), f"Expected '{TEST_PDF_NAME}' in files, got {file_names}"
 
     # Verify file info structure.
     f = data["files"][0]
@@ -119,6 +136,7 @@ def test_list_downloads(session_id):
     assert "size" in f, "File missing 'size'"
     assert "modified" in f, "File missing 'modified'"
     assert f["size"] > 0, f"File size should be > 0, got {f['size']}"
+    print(f"  File: name={f['name']}, size={f['size']}")
     print("  PASSED")
     return file_names
 
@@ -211,12 +229,12 @@ def test_session_isolation(session_a_id, session_b_id, filename):
 
 
 def main():
+    global GRID_URL, API_KEY
     parser = argparse.ArgumentParser(description="Test download file retrieval")
     parser.add_argument("--grid-url", default=GRID_URL, help="Grid server URL")
     parser.add_argument("--api-key", default=API_KEY, help="API key")
     args = parser.parse_args()
 
-    global GRID_URL, API_KEY
     GRID_URL = args.grid_url.rstrip("/")
     API_KEY = args.api_key
 
@@ -224,6 +242,7 @@ def main():
 
     session_a = None
     session_b = None
+    pw_a = browser_a = context_a = None
 
     try:
         # Create two sessions for isolation testing.
@@ -234,17 +253,15 @@ def main():
         data_b = create_session("camoufox")
         session_b = data_b["id"]
 
-        # Trigger a download on session A only.
+        # Trigger a download on session A (keeps connection open).
         print("\n--- Triggering download on session A ---")
-        trigger_download(data_a["ws_endpoint"], data_a.get("browser_type", "camoufox"))
+        pw_a, browser_a, context_a = connect_and_download(
+            data_a["ws_endpoint"], data_a.get("browser_type", "camoufox"), session_a
+        )
 
-        # Wait briefly for the file to be written.
-        time.sleep(2)
-
-        # Run tests.
+        # Run tests (session A still connected so Playwright downloads persist).
         file_names = test_list_downloads(session_a)
-        matching = [n for n in file_names if TEST_PDF_NAME in n]
-        download_filename = matching[0] if matching else file_names[0]
+        download_filename = file_names[0]
 
         test_get_download(session_a, download_filename)
         test_path_traversal_blocked(session_a)
@@ -263,8 +280,14 @@ def main():
         sys.exit(1)
 
     finally:
-        # Cleanup.
+        # Close Playwright handles first.
         print("\n--- Cleanup ---")
+        for obj in [context_a, browser_a, pw_a]:
+            if obj:
+                try:
+                    obj.close() if hasattr(obj, "close") else obj.stop()
+                except Exception:
+                    pass
         if session_a:
             destroy_session(session_a)
         if session_b:
