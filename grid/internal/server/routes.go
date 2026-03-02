@@ -188,7 +188,10 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	var opts fingerprint.SessionConfig
 	if r.Body != nil {
 		defer r.Body.Close()
-		json.NewDecoder(r.Body).Decode(&opts)
+		if err := json.NewDecoder(r.Body).Decode(&opts); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+			return
+		}
 	}
 
 	if errMsg := validateSessionConfig(opts); errMsg != "" {
@@ -646,7 +649,7 @@ func (s *Server) handleScreenWS(w http.ResponseWriter, r *http.Request) {
 	sess := wkr.Session
 	frameCh, err := s.screenMgr.Subscribe(sessionID, sess.DisplayNum, fps)
 	if err != nil {
-		conn.WriteMessage(websocket.TextMessage, []byte(fmt.Sprintf(`{"error":"%s"}`, err.Error())))
+		_ = conn.WriteMessage(websocket.TextMessage, []byte(fmt.Sprintf(`{"error":"%s"}`, err.Error())))
 		return
 	}
 	defer s.screenMgr.Unsubscribe(sessionID, frameCh)
@@ -692,5 +695,5 @@ func (s *Server) handleScreenWS(w http.ResponseWriter, r *http.Request) {
 func writeJSON(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(data)
+	_ = json.NewEncoder(w).Encode(data)
 }
