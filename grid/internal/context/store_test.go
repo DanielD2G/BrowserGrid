@@ -83,7 +83,7 @@ func TestExistsAndDelete(t *testing.T) {
 		t.Fatal("should not exist yet")
 	}
 
-	s.SaveFingerprint("user1", map[string]any{"test": true})
+	_ = s.SaveFingerprint("user1", map[string]any{"test": true})
 	if !s.Exists("user1") {
 		t.Fatal("should exist after save")
 	}
@@ -112,7 +112,7 @@ func TestInfo(t *testing.T) {
 		t.Fatal("should not exist")
 	}
 
-	s.SaveFingerprint("user1", map[string]any{"test": true})
+	_ = s.SaveFingerprint("user1", map[string]any{"test": true})
 	info = s.Info("user1")
 	if info["exists"] != true {
 		t.Fatal("should exist")
@@ -124,7 +124,7 @@ func TestInfo(t *testing.T) {
 		t.Fatal("should not have state yet")
 	}
 
-	s.SaveState("user1", json.RawMessage(`{}`))
+	_ = s.SaveState("user1", json.RawMessage(`{}`))
 	info = s.Info("user1")
 	if info["has_state"] != true {
 		t.Fatal("should have state")
@@ -149,7 +149,7 @@ func TestFingerprintPersistence(t *testing.T) {
 	dir := t.TempDir()
 	s1, _ := NewStore(dir)
 	fp := map[string]any{"ua": "test"}
-	s1.SaveFingerprint("key1", fp)
+	_ = s1.SaveFingerprint("key1", fp)
 
 	// Create a new store instance pointing to the same dir.
 	s2, _ := NewStore(dir)
@@ -165,12 +165,12 @@ func TestFingerprintPersistence(t *testing.T) {
 func TestStateOverwrite(t *testing.T) {
 	s := tempStore(t)
 
-	s.SaveState("user1", json.RawMessage(`{"v":1}`))
-	s.SaveState("user1", json.RawMessage(`{"v":2}`))
+	_ = s.SaveState("user1", json.RawMessage(`{"v":1}`))
+	_ = s.SaveState("user1", json.RawMessage(`{"v":2}`))
 
 	loaded, _ := s.LoadState("user1")
 	var m map[string]any
-	json.Unmarshal(loaded, &m)
+	_ = json.Unmarshal(loaded, &m)
 	if m["v"] != float64(2) {
 		t.Fatal("state should be overwritten")
 	}
@@ -179,7 +179,7 @@ func TestStateOverwrite(t *testing.T) {
 func TestFingerprintFileFormat(t *testing.T) {
 	s := tempStore(t)
 	fp := map[string]any{"key": "value"}
-	s.SaveFingerprint("user1", fp)
+	_ = s.SaveFingerprint("user1", fp)
 
 	data, _ := os.ReadFile(filepath.Join(s.baseDir, "user1", "fingerprint.json"))
 	var parsed map[string]any

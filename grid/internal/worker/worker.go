@@ -144,7 +144,7 @@ func (w *Worker) Start(cfg Config, fpConfig map[string]any, sessionConfig finger
 		w.DisplayNum = 99
 	} else {
 		w.xvfbProc = xvfbCmd.Process
-		go xvfbCmd.Wait() // reap zombie
+		go func() { _ = xvfbCmd.Wait() }() // reap zombie
 		// Wait for Xvfb socket to appear.
 		socketPath := fmt.Sprintf("/tmp/.X11-unix/X%d", w.DisplayNum)
 		for i := 0; i < 20; i++ {
@@ -304,14 +304,14 @@ func (w *Worker) Start(cfg Config, fpConfig map[string]any, sessionConfig finger
 	// This goroutine is the sole caller of Process.Wait() — Stop() waits
 	// on doneChan instead to avoid a double-Wait race.
 	go func() {
-		w.Process.Wait()
+		_ = w.Process.Wait()
 		close(w.doneChan)
 	}()
 
 	// Write base64 config to stdin and close.
 	// FIX C: if write fails, kill the already-started process.
 	if _, err := stdin.Write([]byte(b64)); err != nil {
-		w.Process.Process.Kill()
+		_ = w.Process.Process.Kill()
 		return nil, nil, fmt.Errorf("write stdin: %w", err)
 	}
 	stdin.Close()
@@ -342,13 +342,13 @@ func (w *Worker) Start(cfg Config, fpConfig map[string]any, sessionConfig finger
 	select {
 	case ws, ok := <-endpointCh:
 		if !ok {
-			w.Process.Process.Kill()
+			_ = w.Process.Process.Kill()
 			return nil, nil, fmt.Errorf("browser exited before providing WS endpoint")
 		}
 		w.WSEndpoint = ws
 		return contextOptions, initScripts, nil
 	case <-time.After(30 * time.Second):
-		w.Process.Process.Kill()
+		_ = w.Process.Process.Kill()
 		return nil, nil, fmt.Errorf("timeout waiting for browser WS endpoint")
 	}
 }
@@ -436,7 +436,7 @@ func (w *Worker) Stop() {
 
 	if w.Process != nil && w.Process.Process != nil {
 		slog.Info("worker stopping", "port", w.Port)
-		w.Process.Process.Kill()
+		_ = w.Process.Process.Kill()
 		// Wait for the monitor goroutine (started in Start) to reap the
 		// process and close doneChan. This avoids a double-Wait race.
 		if w.doneChan != nil {
@@ -446,7 +446,7 @@ func (w *Worker) Stop() {
 
 	// Stop the per-worker Xvfb.
 	if w.xvfbProc != nil {
-		w.xvfbProc.Kill()
+		_ = w.xvfbProc.Kill()
 		w.xvfbProc = nil
 	}
 

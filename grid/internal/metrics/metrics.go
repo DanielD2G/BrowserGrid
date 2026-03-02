@@ -155,7 +155,7 @@ func Handler() http.HandlerFunc {
 		ErrorsTotal.WriteTo(&b)
 
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-		w.Write([]byte(b.String()))
+		_, _ = w.Write([]byte(b.String()))
 	}
 }
 

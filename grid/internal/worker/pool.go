@@ -315,7 +315,7 @@ func (p *Pool) cleanupIdleSessions() {
 
 	for _, id := range toRemove {
 		slog.Info("cleaning up idle/dead/disconnected session", "session_id", id)
-		p.DestroySession(id)
+		_ = p.DestroySession(id)
 	}
 }
 
@@ -363,7 +363,7 @@ func (p *Pool) Shutdown() {
 	p.mu.Unlock()
 
 	for _, id := range ids {
-		p.DestroySession(id)
+		_ = p.DestroySession(id)
 	}
 }
 

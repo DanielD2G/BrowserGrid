@@ -83,32 +83,32 @@ func (xc *X11Capture) DispatchInput(ev InputEvent) {
 	case "mousemove":
 		cmd := exec.Command("xdotool", "mousemove", "--", fmt.Sprintf("%d", x), fmt.Sprintf("%d", y))
 		cmd.Env = append(cmd.Environ(), env...)
-		cmd.Run()
+		_ = cmd.Run()
 	case "mousedown":
 		cmd := exec.Command("xdotool", "mousemove", "--", fmt.Sprintf("%d", x), fmt.Sprintf("%d", y))
 		cmd.Env = append(cmd.Environ(), env...)
-		cmd.Run()
+		_ = cmd.Run()
 		cmd = exec.Command("xdotool", "mousedown", xdotoolButton(ev.Button))
 		cmd.Env = append(cmd.Environ(), env...)
-		cmd.Run()
+		_ = cmd.Run()
 	case "mouseup":
 		cmd := exec.Command("xdotool", "mouseup", xdotoolButton(ev.Button))
 		cmd.Env = append(cmd.Environ(), env...)
-		cmd.Run()
+		_ = cmd.Run()
 	case "click":
 		cmd := exec.Command("xdotool", "mousemove", "--", fmt.Sprintf("%d", x), fmt.Sprintf("%d", y))
 		cmd.Env = append(cmd.Environ(), env...)
-		cmd.Run()
+		_ = cmd.Run()
 		cmd = exec.Command("xdotool", "click", xdotoolButton(ev.Button))
 		cmd.Env = append(cmd.Environ(), env...)
-		cmd.Run()
+		_ = cmd.Run()
 	case "dblclick":
 		cmd := exec.Command("xdotool", "mousemove", "--", fmt.Sprintf("%d", x), fmt.Sprintf("%d", y))
 		cmd.Env = append(cmd.Environ(), env...)
-		cmd.Run()
+		_ = cmd.Run()
 		cmd = exec.Command("xdotool", "click", "--repeat", "2", xdotoolButton(ev.Button))
 		cmd.Env = append(cmd.Environ(), env...)
-		cmd.Run()
+		_ = cmd.Run()
 	case "wheel":
 		btn := "5" // scroll down
 		dy := ev.DeltaY
@@ -125,10 +125,10 @@ func (xc *X11Capture) DispatchInput(ev InputEvent) {
 		}
 		cmd := exec.Command("xdotool", "mousemove", "--", fmt.Sprintf("%d", x), fmt.Sprintf("%d", y))
 		cmd.Env = append(cmd.Environ(), env...)
-		cmd.Run()
+		_ = cmd.Run()
 		cmd = exec.Command("xdotool", "click", "--repeat", fmt.Sprintf("%d", clicks), btn)
 		cmd.Env = append(cmd.Environ(), env...)
-		cmd.Run()
+		_ = cmd.Run()
 	case "keydown", "keyup":
 		xkey := mapKeyToXdotool(ev.Key)
 		if xkey == "" {
@@ -140,7 +140,7 @@ func (xc *X11Capture) DispatchInput(ev InputEvent) {
 		}
 		cmd := exec.Command("xdotool", action, xkey)
 		cmd.Env = append(cmd.Environ(), env...)
-		cmd.Run()
+		_ = cmd.Run()
 	}
 }
 
@@ -172,40 +172,40 @@ func (xc *X11Capture) Navigate(url string) {
 	// Ctrl+L to focus address bar
 	cmd := exec.Command("xdotool", "key", "ctrl+l")
 	cmd.Env = append(cmd.Environ(), env...)
-	cmd.Run()
+	_ = cmd.Run()
 	time.Sleep(100 * time.Millisecond)
 	// Clear and type URL
 	cmd = exec.Command("xdotool", "key", "ctrl+a")
 	cmd.Env = append(cmd.Environ(), env...)
-	cmd.Run()
+	_ = cmd.Run()
 	cmd = exec.Command("xdotool", "type", "--clearmodifiers", "--delay", "0", url)
 	cmd.Env = append(cmd.Environ(), env...)
-	cmd.Run()
+	_ = cmd.Run()
 	time.Sleep(50 * time.Millisecond)
 	cmd = exec.Command("xdotool", "key", "Return")
 	cmd.Env = append(cmd.Environ(), env...)
-	cmd.Run()
+	_ = cmd.Run()
 }
 
 // GoBack navigates back via Alt+Left.
 func (xc *X11Capture) GoBack() {
 	cmd := exec.Command("xdotool", "key", "alt+Left")
 	cmd.Env = append(cmd.Environ(), "DISPLAY="+xc.display)
-	cmd.Run()
+	_ = cmd.Run()
 }
 
 // GoForward navigates forward via Alt+Right.
 func (xc *X11Capture) GoForward() {
 	cmd := exec.Command("xdotool", "key", "alt+Right")
 	cmd.Env = append(cmd.Environ(), "DISPLAY="+xc.display)
-	cmd.Run()
+	_ = cmd.Run()
 }
 
 // Reload reloads the page via F5.
 func (xc *X11Capture) Reload() {
 	cmd := exec.Command("xdotool", "key", "F5")
 	cmd.Env = append(cmd.Environ(), "DISPLAY="+xc.display)
-	cmd.Run()
+	_ = cmd.Run()
 }
 
 // Stop terminates the capture loop.
