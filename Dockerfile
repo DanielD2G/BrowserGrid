@@ -18,7 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libgtk-3-0 libdbus-glib-1-2 libasound2 libx11-xcb1 \
     libxcomposite1 libxdamage1 libxrandr2 libxfixes3 \
     libpango-1.0-0 libcairo2 libatk1.0-0 \
-    xvfb ca-certificates curl \
+    xvfb ca-certificates curl xdotool imagemagick \
     && pip install --no-cache-dir playwright camoufox[geoip] \
     && python3 -m camoufox fetch \
     && mkdir -p /opt/camoufox \

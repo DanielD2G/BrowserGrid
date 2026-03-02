@@ -28,6 +28,11 @@ collectData().then((options) => {
 
     // Call Playwright's `launchServer` method
     server.launchServer(options).then(browserServer => {
+        // Output browser PID before WS endpoint so Go captures it first.
+        const proc = browserServer.process();
+        if (proc && proc.pid) {
+            console.log('Browser PID:', proc.pid);
+        }
         console.timeEnd('Server launched');
         console.log('Websocket endpoint:\x1b[93m', browserServer.wsEndpoint(), '\x1b[0m');
         // Continue forever

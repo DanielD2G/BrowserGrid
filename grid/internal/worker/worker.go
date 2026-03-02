@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,11 +20,15 @@ import (
 
 // Worker manages a single browser subprocess.
 type Worker struct {
-	Port       int
-	Process    *exec.Cmd
-	WSEndpoint string
-	Session    *session.Session
+	Port        int
+	Process     *exec.Cmd
+	WSEndpoint  string
+	BrowserPID  int // Browser process PID
+	DisplayNum  int // Per-worker Xvfb display number for isolated screen capture
+	DownloadDir string
+	Session     *session.Session
 
+	xvfbProc *os.Process
 	mu       sync.Mutex
 	stopped  bool
 	doneChan chan struct{}
@@ -41,6 +46,8 @@ var DefaultChromiumArgs = []string{
 	"--disable-translate",
 	"--metrics-recording-only",
 	"--no-first-run",
+	"--window-size=1920,1080",
+	"--window-position=0,0",
 }
 
 // Config holds the paths and settings needed to launch workers.
@@ -124,6 +131,33 @@ func (w *Worker) Start(cfg Config, fpConfig map[string]any, sessionConfig finger
 	browserPath := cfg.BrowserPaths[browserType]
 	childEnv := os.Environ()
 
+	// Start a per-worker Xvfb on a unique display so each browser gets
+	// an isolated screen for live-view capture without frame mixing.
+	w.DisplayNum = w.Port // unique per worker
+	xvfbCmd := exec.Command("Xvfb", fmt.Sprintf(":%d", w.DisplayNum),
+		"-screen", "0", "1920x1080x24", "-ac", "-nolisten", "tcp",
+		"+extension", "RENDER", "+extension", "GLX")
+	xvfbCmd.Stdout = nil
+	xvfbCmd.Stderr = nil
+	if err := xvfbCmd.Start(); err != nil {
+		slog.Warn("per-worker Xvfb failed, falling back to :99", "display", w.DisplayNum, "error", err)
+		w.DisplayNum = 99
+	} else {
+		w.xvfbProc = xvfbCmd.Process
+		go xvfbCmd.Wait() // reap zombie
+		// Wait for Xvfb socket to appear.
+		socketPath := fmt.Sprintf("/tmp/.X11-unix/X%d", w.DisplayNum)
+		for i := 0; i < 20; i++ {
+			if _, err := os.Stat(socketPath); err == nil {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	// Set DISPLAY for the browser process.
+	displayEnv := fmt.Sprintf("DISPLAY=:%d", w.DisplayNum)
+	childEnv = replaceOrAppendEnv(childEnv, "DISPLAY", displayEnv)
+
 	// The Playwright browser type to pass to launchServer.js.
 	playwrightType := browserType
 	if playwrightType == "camoufox" {
@@ -140,11 +174,19 @@ func (w *Worker) Start(cfg Config, fpConfig map[string]any, sessionConfig finger
 		}
 	}
 
+	// Create a per-worker download directory.
+	downloadDir := fmt.Sprintf("/tmp/downloads/worker-%d", w.Port)
+	if err := os.MkdirAll(downloadDir, 0755); err != nil {
+		return nil, nil, fmt.Errorf("create download dir: %w", err)
+	}
+	w.DownloadDir = downloadDir
+
 	launchConfig := map[string]any{
 		"executable_path": browserPath,
 		"args":            launchArgs,
 		"headless":        headless,
 		"browser_type":    playwrightType,
+		"downloads_path":  downloadDir,
 	}
 
 	if browserType == "camoufox" {
@@ -169,6 +211,9 @@ func (w *Worker) Start(cfg Config, fpConfig map[string]any, sessionConfig finger
 		for k, v := range envVars {
 			fullEnv[k] = v
 		}
+		// Override DISPLAY with the per-worker Xvfb display so the browser
+		// renders to the isolated screen for live-view capture.
+		fullEnv["DISPLAY"] = fmt.Sprintf(":%d", w.DisplayNum)
 		launchConfig["env"] = fullEnv
 
 		// Also add env vars to child process env for the Node.js process.
@@ -180,7 +225,12 @@ func (w *Worker) Start(cfg Config, fpConfig map[string]any, sessionConfig finger
 		// Note: memory optimization prefs are NOT added here because they
 		// conflict with Camoufox's C++ level fingerprint injection and
 		// increase memory usage instead of reducing it.
-		firefoxPrefs := map[string]any{}
+		firefoxPrefs := map[string]any{
+			"browser.download.folderList":              2,
+			"browser.download.dir":                     downloadDir,
+			"browser.download.useDownloadDir":           true,
+			"browser.helperApps.neverAsk.saveToDisk":   "application/pdf,application/zip,application/octet-stream,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/msword,text/csv,text/plain,image/png,image/jpeg",
+		}
 		if sessionConfig.BlockWebRTC != nil && *sessionConfig.BlockWebRTC {
 			firefoxPrefs["media.peerconnection.enabled"] = false
 		}
@@ -273,6 +323,10 @@ func (w *Worker) Start(cfg Config, fpConfig map[string]any, sessionConfig finger
 		for scanner.Scan() {
 			line := scanner.Text()
 			slog.Debug("worker output", "port", w.Port, "line", line)
+			// Capture browser PID (output before WS endpoint by launchServer.js).
+			if pid := extractBrowserPID(line); pid > 0 {
+				w.BrowserPID = pid
+			}
 			if ws := extractWSEndpoint(line); ws != "" {
 				endpointCh <- ws
 				// Continue draining stdout to prevent pipe blocking.
@@ -390,11 +444,38 @@ func (w *Worker) Stop() {
 		}
 	}
 
+	// Stop the per-worker Xvfb.
+	if w.xvfbProc != nil {
+		w.xvfbProc.Kill()
+		w.xvfbProc = nil
+	}
+
+	// Clean up the per-worker download directory.
+	if w.DownloadDir != "" {
+		os.RemoveAll(w.DownloadDir)
+	}
 }
 
 // Done returns a channel that's closed when the worker is stopped.
 func (w *Worker) Done() <-chan struct{} {
 	return w.doneChan
+}
+
+// extractBrowserPID parses the browser PID from launchServer.js output.
+// Expected format: "Browser PID: 12345"
+func extractBrowserPID(line string) int {
+	clean := stripAnsi(line)
+	prefix := "Browser PID:"
+	idx := strings.Index(clean, prefix)
+	if idx == -1 {
+		return 0
+	}
+	pidStr := strings.TrimSpace(clean[idx+len(prefix):])
+	pid, err := strconv.Atoi(pidStr)
+	if err != nil {
+		return 0
+	}
+	return pid
 }
 
 // extractWSEndpoint parses the WS endpoint from launchServer.js output.
@@ -412,6 +493,19 @@ func extractWSEndpoint(line string) string {
 		return ws
 	}
 	return ""
+}
+
+// replaceOrAppendEnv sets a key=value pair in an env slice, replacing any
+// existing entry with the same key prefix.
+func replaceOrAppendEnv(env []string, key, entry string) []string {
+	prefix := key + "="
+	for i, e := range env {
+		if strings.HasPrefix(e, prefix) {
+			env[i] = entry
+			return env
+		}
+	}
+	return append(env, entry)
 }
 
 // stripAnsi removes ANSI escape codes from a string.

@@ -192,7 +192,7 @@ func (p *Pool) CreateSession(opts fingerprint.SessionConfig) (*session.Session, 
 	}
 
 	// Create the session.
-	sess := session.New(port, w.WSEndpoint, fpConfig, browserType, contextOptions, initScripts, contextKey)
+	sess := session.New(port, w.WSEndpoint, fpConfig, browserType, contextOptions, initScripts, contextKey, w.BrowserPID, w.DisplayNum, w.DownloadDir)
 	w.Session = sess
 
 	p.mu.Lock()

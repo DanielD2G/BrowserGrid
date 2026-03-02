@@ -56,6 +56,7 @@ func main() {
 	contextStoreDir := flag.String("context-store-dir", envOrDefault("CONTEXT_STORE_DIR", "/data/contexts"), "Directory for persistent context storage")
 	allowQueryAuth := flag.Bool("allow-query-auth", envOrDefaultBool("ALLOW_QUERY_AUTH", false), "Allow API key via query parameter (deprecated, use Authorization header)")
 	drainTimeout := flag.Int("drain-timeout", envOrDefaultInt("DRAIN_TIMEOUT", 30), "Drain timeout in seconds before force shutdown")
+	liveView := flag.Bool("live-view", envOrDefaultBool("LIVE_VIEW", true), "Enable live view screen streaming (disable in production)")
 
 	flag.Parse()
 
@@ -105,6 +106,7 @@ func main() {
 		AllowQueryAuth:  *allowQueryAuth,
 		FPServiceURL:    *fpService,
 		ContextStoreDir: *contextStoreDir,
+		LiveViewEnabled: *liveView,
 		WorkerCfg: worker.Config{
 			BrowserPaths:    browserPaths,
 			LaunchScript:    *launchScript,
@@ -125,6 +127,7 @@ func main() {
 		"headless", cfg.WorkerCfg.DefaultHeadless,
 		"context_dir", cfg.ContextStoreDir,
 		"allow_query_auth", cfg.AllowQueryAuth,
+		"live_view", cfg.LiveViewEnabled,
 	)
 
 	if chromiumArgs != nil {

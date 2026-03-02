@@ -12,6 +12,7 @@ import (
 
 	ctxstore "github.com/DanielD2G/browsergrid/internal/context"
 	"github.com/DanielD2G/browsergrid/internal/fingerprint"
+	"github.com/DanielD2G/browsergrid/internal/screencast"
 	"github.com/DanielD2G/browsergrid/internal/worker"
 	"github.com/google/uuid"
 )
@@ -88,6 +89,7 @@ func (sw *statusWriter) Flush() {
 type Server struct {
 	pool           *worker.Pool
 	fpGen          *fingerprint.Generator
+	screenMgr      *screencast.Manager
 	apiKey         string
 	allowQueryAuth bool
 	httpServer     *http.Server
@@ -104,6 +106,7 @@ type Config struct {
 	WorkerCfg       worker.Config
 	FPServiceURL    string
 	ContextStoreDir string
+	LiveViewEnabled bool
 }
 
 // New creates a new server.
@@ -123,9 +126,15 @@ func New(cfg Config) *Server {
 
 	pool := worker.NewPool(cfg.MaxWorkers, cfg.WorkerCfg, fpGen, cfg.IdleTimeout, store)
 
+	var screenMgr *screencast.Manager
+	if cfg.LiveViewEnabled {
+		screenMgr = screencast.NewManager()
+	}
+
 	s := &Server{
 		pool:           pool,
 		fpGen:          fpGen,
+		screenMgr:      screenMgr,
 		apiKey:         cfg.APIKey,
 		allowQueryAuth: cfg.AllowQueryAuth,
 	}

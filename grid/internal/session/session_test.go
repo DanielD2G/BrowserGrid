@@ -7,7 +7,7 @@ import (
 )
 
 func TestNewSession(t *testing.T) {
-	s := New(10000, "ws://localhost:10000", nil, "camoufox", nil, nil, "")
+	s := New(10000, "ws://localhost:10000", nil, "camoufox", nil, nil, "", 0, 99, "")
 	if s.ID == "" {
 		t.Fatal("expected non-empty ID")
 	}
@@ -20,7 +20,7 @@ func TestNewSession(t *testing.T) {
 }
 
 func TestConnectDisconnect(t *testing.T) {
-	s := New(10000, "ws://localhost:10000", nil, "camoufox", nil, nil, "")
+	s := New(10000, "ws://localhost:10000", nil, "camoufox", nil, nil, "", 0, 99, "")
 
 	if s.IsConnected() {
 		t.Fatal("should start disconnected")
@@ -38,7 +38,7 @@ func TestConnectDisconnect(t *testing.T) {
 }
 
 func TestTouchUpdatesLastActive(t *testing.T) {
-	s := New(10000, "ws://localhost:10000", nil, "camoufox", nil, nil, "")
+	s := New(10000, "ws://localhost:10000", nil, "camoufox", nil, nil, "", 0, 99, "")
 	before := s.LastActive
 	time.Sleep(5 * time.Millisecond)
 	s.Touch()
@@ -53,7 +53,7 @@ func TestTouchUpdatesLastActive(t *testing.T) {
 }
 
 func TestConnectUpdatesLastActive(t *testing.T) {
-	s := New(10000, "ws://localhost:10000", nil, "camoufox", nil, nil, "")
+	s := New(10000, "ws://localhost:10000", nil, "camoufox", nil, nil, "", 0, 99, "")
 	before := s.LastActive
 	time.Sleep(5 * time.Millisecond)
 	s.Connect()
@@ -68,7 +68,7 @@ func TestConnectUpdatesLastActive(t *testing.T) {
 }
 
 func TestDisconnectUpdatesLastActive(t *testing.T) {
-	s := New(10000, "ws://localhost:10000", nil, "camoufox", nil, nil, "")
+	s := New(10000, "ws://localhost:10000", nil, "camoufox", nil, nil, "", 0, 99, "")
 	s.Connect()
 	before := s.LastActive
 	time.Sleep(5 * time.Millisecond)
@@ -84,7 +84,7 @@ func TestDisconnectUpdatesLastActive(t *testing.T) {
 }
 
 func TestInfoIncludesConnected(t *testing.T) {
-	s := New(10000, "ws://localhost:10000", nil, "camoufox", nil, nil, "")
+	s := New(10000, "ws://localhost:10000", nil, "camoufox", nil, nil, "", 0, 99, "")
 
 	info := s.Info()
 	if info.Connected {
@@ -105,7 +105,7 @@ func TestInfoIncludesConnected(t *testing.T) {
 }
 
 func TestContextKey(t *testing.T) {
-	s := New(10000, "ws://localhost:10000", nil, "camoufox", nil, nil, "my-user")
+	s := New(10000, "ws://localhost:10000", nil, "camoufox", nil, nil, "my-user", 0, 99, "")
 	if s.ContextKey != "my-user" {
 		t.Fatalf("expected context key 'my-user', got %q", s.ContextKey)
 	}
@@ -115,7 +115,7 @@ func TestContextKey(t *testing.T) {
 	}
 
 	// Empty context key
-	s2 := New(10000, "ws://localhost:10000", nil, "camoufox", nil, nil, "")
+	s2 := New(10000, "ws://localhost:10000", nil, "camoufox", nil, nil, "", 0, 99, "")
 	if s2.ContextKey != "" {
 		t.Fatal("expected empty context key")
 	}
@@ -126,7 +126,7 @@ func TestContextKey(t *testing.T) {
 }
 
 func TestConcurrentAccess(t *testing.T) {
-	s := New(10000, "ws://localhost:10000", nil, "camoufox", nil, nil, "")
+	s := New(10000, "ws://localhost:10000", nil, "camoufox", nil, nil, "", 0, 99, "")
 
 	var wg sync.WaitGroup
 	for i := 0; i < 100; i++ {

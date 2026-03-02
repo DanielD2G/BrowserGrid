@@ -128,6 +128,7 @@ func Bidirectional(clientConn, workerConn *websocket.Conn, onActivity func()) {
 	// client -> worker
 	go func() {
 		defer close(done)
+		defer workerConn.Close() // unblock main loop when client disconnects
 		for {
 			msgType, msg, err := clientConn.ReadMessage()
 			if err != nil {

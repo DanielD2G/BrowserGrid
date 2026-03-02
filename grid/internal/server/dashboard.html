@@ -113,6 +113,42 @@ tailwind.config = {
     </div>
   </div>
 
+  <!-- Live View Modal -->
+  <div id="liveview-modal" class="fixed inset-0 bg-black/80 z-50 hidden items-center justify-center p-6">
+    <div class="bg-card border border-border rounded-lg max-w-4xl w-full max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-border">
+        <div class="flex items-center gap-3">
+          <h3 class="text-sm font-medium">Live View</h3>
+          <span id="lv-session-id" class="mono text-xs text-muted-foreground"></span>
+          <span id="lv-status" class="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border">connecting...</span>
+          <span id="lv-fps" class="mono text-xs text-muted-foreground"></span>
+        </div>
+        <button onclick="closeLiveView()" class="text-muted-foreground hover:text-foreground transition-colors p-1">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <!-- Navigation bar -->
+      <div class="flex items-center gap-2 px-3 py-2 border-b border-border bg-card">
+        <button onclick="lvGoBack()" class="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="Back">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+        </button>
+        <button onclick="lvGoForward()" class="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="Forward">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        </button>
+        <button onclick="lvReload()" class="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="Reload">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+        </button>
+        <form onsubmit="lvNavigate(event)" class="flex-1 flex">
+          <input id="lv-url" type="text" placeholder="Enter URL..." class="flex-1 bg-muted/50 border border-border rounded-l px-3 py-1 text-xs mono text-foreground placeholder-muted-foreground focus:outline-none focus:border-muted-foreground/50" />
+          <button type="submit" class="px-3 py-1 bg-muted border border-l-0 border-border rounded-r text-xs text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-colors">Go</button>
+        </form>
+      </div>
+      <div id="lv-container" class="flex-1 overflow-hidden p-4 flex items-center justify-center bg-black/30 min-h-[400px] relative cursor-crosshair" tabindex="0">
+        <img id="lv-frame" class="max-w-full max-h-full object-contain rounded pointer-events-none select-none" draggable="false" alt="Live View" />
+      </div>
+    </div>
+  </div>
+
 <script>
 const params = new URLSearchParams(window.location.search);
 const apiKey = params.get('api_key') || '';
@@ -166,6 +202,7 @@ async function refresh() {
 
     if (statsRes.ok) {
       const stats = await statsRes.json();
+      liveViewEnabled = !!stats.live_view_enabled;
       $('stat-active').textContent = stats.active_sessions;
       $('stat-connected').textContent = stats.connected_sessions;
       $('stat-available').textContent = stats.available_slots;
@@ -200,7 +237,10 @@ async function refresh() {
             <td class="px-4 py-2.5">${statusBadge(s.connected)}</td>
             <td class="px-4 py-2.5 mono text-xs ${s.context_key ? 'text-foreground' : 'text-muted-foreground/40'}">${s.context_key || '—'}</td>
             <td class="px-4 py-2.5 mono text-xs text-muted-foreground">${duration(s.created_at)}</td>
-            <td class="px-4 py-2.5 text-right">
+            <td class="px-4 py-2.5 text-right flex items-center justify-end gap-1">
+              ${liveViewEnabled ? `<button onclick="openLiveView('${s.id}')" class="text-xs text-muted-foreground hover:text-blue-400 transition-colors px-2 py-1 rounded hover:bg-blue-500/10" title="Live View">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>` : ''}
               <button onclick="killSession('${s.id}')" class="text-xs text-muted-foreground hover:text-red-400 transition-colors px-2 py-1 rounded hover:bg-red-500/10" title="Destroy session">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
               </button>
@@ -230,6 +270,202 @@ async function refresh() {
 
 refresh();
 setInterval(refresh, 3000);
+
+// Live View
+let liveViewEnabled = false;
+let liveViewWS = null;
+let lvFrameCount = 0;
+let lvLastFPSTime = 0;
+
+function openLiveView(sessionId) {
+  const modal = $('liveview-modal');
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  $('lv-session-id').textContent = sessionId.slice(0, 8) + '...';
+  $('lv-status').textContent = 'connecting...';
+  $('lv-status').className = 'text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border';
+  $('lv-fps').textContent = '';
+  $('lv-frame').src = '';
+
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  let url = `${proto}://${location.host}/ws/screen?session_id=${sessionId}&fps=10`;
+  if (apiKey) url += `&api_key=${apiKey}`;
+
+  lvFrameCount = 0;
+  lvLastFPSTime = performance.now();
+
+  liveViewWS = new WebSocket(url);
+  liveViewWS.binaryType = 'arraybuffer';
+
+  liveViewWS.onopen = () => {
+    $('lv-status').textContent = 'live';
+    $('lv-status').className = 'text-xs px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20';
+  };
+
+  let lvPendingUrl = null;
+  liveViewWS.onmessage = (event) => {
+    if (event.data instanceof ArrayBuffer) {
+      const blob = new Blob([event.data], { type: 'image/jpeg' });
+      const newUrl = URL.createObjectURL(blob);
+      const img = $('lv-frame');
+      // Revoke any pending URL that hasn't loaded yet.
+      if (lvPendingUrl) URL.revokeObjectURL(lvPendingUrl);
+      lvPendingUrl = newUrl;
+      img.onload = () => {
+        // Only revoke previous URLs after the new frame is fully rendered.
+        if (lvPendingUrl === newUrl) lvPendingUrl = null;
+      };
+      img.src = newUrl;
+
+      lvFrameCount++;
+      const now = performance.now();
+      if (now - lvLastFPSTime >= 1000) {
+        $('lv-fps').textContent = ((lvFrameCount / ((now - lvLastFPSTime) / 1000))).toFixed(1) + ' fps';
+        lvFrameCount = 0;
+        lvLastFPSTime = now;
+      }
+    } else {
+      try {
+        const msg = JSON.parse(event.data);
+        if (msg.error) {
+          $('lv-status').textContent = 'error';
+          $('lv-status').className = 'text-xs px-2 py-0.5 rounded-full bg-red-500/10 text-red-400 border border-red-500/20';
+          $('lv-fps').textContent = msg.error;
+        }
+      } catch(e) {}
+    }
+  };
+
+  liveViewWS.onclose = () => {
+    $('lv-status').textContent = 'disconnected';
+    $('lv-status').className = 'text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border';
+  };
+
+  liveViewWS.onerror = () => {
+    $('lv-status').textContent = 'error';
+    $('lv-status').className = 'text-xs px-2 py-0.5 rounded-full bg-red-500/10 text-red-400 border border-red-500/20';
+  };
+}
+
+function closeLiveView() {
+  if (liveViewWS) { liveViewWS.close(); liveViewWS = null; }
+  $('liveview-modal').classList.add('hidden');
+  $('liveview-modal').classList.remove('flex');
+  const img = $('lv-frame');
+  if (img.src && img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
+  img.src = '';
+}
+
+// --- Navigation controls ---
+function lvSendCmd(ev) {
+  if (liveViewWS && liveViewWS.readyState === WebSocket.OPEN) {
+    liveViewWS.send(JSON.stringify(ev));
+  }
+}
+function lvGoBack() { lvSendCmd({ type: 'goBack' }); }
+function lvGoForward() { lvSendCmd({ type: 'goForward' }); }
+function lvReload() { lvSendCmd({ type: 'reload' }); }
+function lvNavigate(e) {
+  e.preventDefault();
+  let url = $('lv-url').value.trim();
+  if (!url) return;
+  if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+  lvSendCmd({ type: 'navigate', url });
+  $('lv-container').focus();
+}
+
+// --- Interactive Live View ---
+// Maps mouse/keyboard events on the live view container to the remote browser.
+(function() {
+  const container = $('lv-container');
+
+  // Compute relative (0-1) coordinates within the displayed image.
+  function relCoords(e) {
+    const img = $('lv-frame');
+    const rect = img.getBoundingClientRect();
+    // object-fit: contain — compute the actual drawn area
+    const natW = img.naturalWidth || 1920;
+    const natH = img.naturalHeight || 1080;
+    const scale = Math.min(rect.width / natW, rect.height / natH);
+    const drawnW = natW * scale;
+    const drawnH = natH * scale;
+    const offX = (rect.width - drawnW) / 2;
+    const offY = (rect.height - drawnH) / 2;
+    const x = (e.clientX - rect.left - offX) / drawnW;
+    const y = (e.clientY - rect.top - offY) / drawnH;
+    return { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
+  }
+
+  function modifiers(e) {
+    return (e.altKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.metaKey ? 4 : 0) | (e.shiftKey ? 8 : 0);
+  }
+
+  function sendInput(ev) {
+    if (liveViewWS && liveViewWS.readyState === WebSocket.OPEN) {
+      liveViewWS.send(JSON.stringify(ev));
+    }
+  }
+
+  // Throttle mousemove to ~30 events/sec max
+  let lastMoveTime = 0;
+  container.addEventListener('mousemove', (e) => {
+    const now = performance.now();
+    if (now - lastMoveTime < 33) return;
+    lastMoveTime = now;
+    const c = relCoords(e);
+    sendInput({ type: 'mousemove', x: c.x, y: c.y, modifiers: modifiers(e) });
+  });
+
+  container.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    container.focus();
+    const c = relCoords(e);
+    sendInput({ type: 'mousedown', x: c.x, y: c.y, button: e.button, modifiers: modifiers(e) });
+  });
+
+  container.addEventListener('mouseup', (e) => {
+    const c = relCoords(e);
+    sendInput({ type: 'mouseup', x: c.x, y: c.y, button: e.button, modifiers: modifiers(e) });
+  });
+
+  container.addEventListener('click', (e) => {
+    e.preventDefault();
+    const c = relCoords(e);
+    sendInput({ type: 'click', x: c.x, y: c.y, button: e.button, modifiers: modifiers(e) });
+  });
+
+  container.addEventListener('dblclick', (e) => {
+    e.preventDefault();
+    const c = relCoords(e);
+    sendInput({ type: 'dblclick', x: c.x, y: c.y, button: e.button, modifiers: modifiers(e) });
+  });
+
+  let wheelThrottled = false;
+  container.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    if (wheelThrottled) return;
+    wheelThrottled = true;
+    const c = relCoords(e);
+    sendInput({ type: 'wheel', x: c.x, y: c.y, deltaX: e.deltaX, deltaY: e.deltaY, modifiers: modifiers(e) });
+    setTimeout(() => { wheelThrottled = false; }, 100);
+  }, { passive: false });
+
+  container.addEventListener('keydown', (e) => {
+    // Don't intercept keys when URL input is focused.
+    if (document.activeElement === $('lv-url')) return;
+    e.preventDefault();
+    sendInput({ type: 'keydown', key: e.key, code: e.code, modifiers: modifiers(e) });
+  });
+
+  container.addEventListener('keyup', (e) => {
+    if (document.activeElement === $('lv-url')) return;
+    e.preventDefault();
+    sendInput({ type: 'keyup', key: e.key, code: e.code, modifiers: modifiers(e) });
+  });
+
+  // Prevent context menu on right-click inside live view
+  container.addEventListener('contextmenu', (e) => e.preventDefault());
+})();
 </script>
 </body>
 </html>
