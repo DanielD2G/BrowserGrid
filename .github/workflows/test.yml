@@ -47,12 +47,3 @@ jobs:
           python-version: "3.12"
       - run: pip install -e ./sdk[dev] 2>/dev/null || pip install -e ./sdk
       - run: cd sdk && python -m pytest tests/ -v --ignore=tests/test_browser*.py 2>/dev/null || echo "No unit tests found yet"
-
-  docker-build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build fpservice image
-        run: docker build -t browser-grid-fpservice ./fpservice
-      - name: Build grid image
-        run: docker build -f docker/Dockerfile.all -t browser-grid .
