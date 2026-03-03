@@ -36,6 +36,9 @@ dev = [
     "pytest-asyncio",
 ]
 
+[tool.setuptools.packages.find]
+include = ["browser_grid*"]
+
 [project.urls]
 Homepage = "https://github.com/BuddiesLabs/BrowserGrid"
 Documentation = "https://github.com/BuddiesLabs/BrowserGrid#readme"
