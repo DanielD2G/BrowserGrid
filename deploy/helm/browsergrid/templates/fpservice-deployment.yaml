@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "browsergrid.fullname" . }}-fpservice
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "browsergrid.labels" . | nindent 4 }}
+    app.kubernetes.io/component: fpservice
+spec:
+  replicas: {{ .Values.fpService.replicas }}
+  selector:
+    matchLabels:
+      {{- include "browsergrid.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: fpservice
+  template:
+    metadata:
+      labels:
+        {{- include "browsergrid.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: fpservice
+    spec:
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: fpservice
+          image: {{ include "browsergrid.image" (dict "registry" .Values.image.registry "repository" .Values.fpservice.repository "tag" .Values.fpservice.tag) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: 8484
+              name: http
+          {{- with .Values.fpService.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.fpService.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.fpService.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.fpService.extraEnv }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.fpService.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.fpService.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.fpService.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

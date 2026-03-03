@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "browsergrid.fullname" . }}-worker-headless
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "browsergrid.labels" . | nindent 4 }}
+    app.kubernetes.io/component: worker
+spec:
+  type: ClusterIP
+  clusterIP: None
+  selector:
+    {{- include "browsergrid.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: worker
+  ports:
+    - port: 9091
+      targetPort: 9091
+      protocol: TCP
+      name: internal

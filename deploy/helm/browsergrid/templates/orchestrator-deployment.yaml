@@ -1,0 +1,96 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "browsergrid.fullname" . }}-orchestrator
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "browsergrid.labels" . | nindent 4 }}
+    app.kubernetes.io/component: orchestrator
+spec:
+  replicas: {{ .Values.orchestrator.replicas }}
+  selector:
+    matchLabels:
+      {{- include "browsergrid.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: orchestrator
+  template:
+    metadata:
+      labels:
+        {{- include "browsergrid.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: orchestrator
+    spec:
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: init-data
+          image: busybox:1.36
+          command: ["sh", "-c", "mkdir -p /data/contexts && chmod 777 /data/contexts"]
+          volumeMounts:
+            - name: shared-data
+              mountPath: /data
+      containers:
+        - name: orchestrator
+          image: {{ include "browsergrid.image" (dict "registry" .Values.image.registry "repository" .Values.grid.repository "tag" .Values.grid.tag) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: 9090
+              name: http
+          env:
+            - name: GRID_MODE
+              value: "orchestrator"
+            - name: FP_SERVICE_URL
+              value: {{ include "browsergrid.fpserviceUrl" . | quote }}
+            - name: DISCOVERY_TYPE
+              value: "dns"
+            - name: DISCOVERY_DNS_NAME
+              value: {{ include "browsergrid.workerHeadlessDns" . | quote }}
+            - name: CONTEXT_STORE_DIR
+              value: "/data/contexts"
+            - name: HEARTBEAT_TIMEOUT
+              value: {{ .Values.orchestrator.heartbeatTimeout | quote }}
+            - name: NODE_PURGE_TIMEOUT
+              value: {{ .Values.orchestrator.nodePurgeTimeout | quote }}
+            - name: LIVE_VIEW
+              value: {{ .Values.orchestrator.liveView | quote }}
+            {{- if or .Values.auth.apiKey .Values.auth.existingSecret }}
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "browsergrid.secretName" . }}
+                  key: api-key
+            {{- end }}
+            {{- with .Values.orchestrator.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          volumeMounts:
+            - name: shared-data
+              mountPath: {{ .Values.persistence.mountPath }}
+          {{- with .Values.orchestrator.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.orchestrator.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.orchestrator.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: shared-data
+          persistentVolumeClaim:
+            claimName: {{ include "browsergrid.fullname" . }}-shared-pvc
+      {{- with .Values.orchestrator.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.orchestrator.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.orchestrator.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

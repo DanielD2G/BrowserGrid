@@ -1,0 +1,41 @@
+BrowserGrid has been deployed!
+
+Namespace: {{ .Release.Namespace }}
+
+Components:
+  - Orchestrator: {{ include "browsergrid.fullname" . }}-orchestrator (port 9090)
+  - Workers:      {{ include "browsergrid.fullname" . }}-worker ({{ .Values.worker.replicas }} replicas x {{ .Values.worker.maxWorkers }} sessions each)
+  - FP Service:   {{ include "browsergrid.fullname" . }}-fpservice (port 8484)
+
+To verify the deployment:
+
+  kubectl get pods -n {{ .Release.Namespace }}
+
+To access the orchestrator locally:
+
+  kubectl port-forward svc/{{ include "browsergrid.fullname" . }}-orchestrator 9090:9090 -n {{ .Release.Namespace }}
+  curl http://localhost:9090/api/health
+
+{{- if .Values.ingress.enabled }}
+
+Ingress is enabled. Access the grid at:
+{{- range .Values.ingress.hosts }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}
+{{- end }}
+{{- end }}
+
+{{- if not .Values.auth.apiKey }}
+{{- if not .Values.auth.existingSecret }}
+
+WARNING: No API key is configured. The orchestrator API is unauthenticated.
+Set auth.apiKey or auth.existingSecret to enable authentication.
+{{- end }}
+{{- end }}
+
+{{- if not .Values.persistence.storageClassName }}
+
+NOTE: No storageClassName is set for the shared PVC. The cluster default
+StorageClass must support ReadWriteMany (RWX) access mode. If your PVC
+remains Pending, set persistence.storageClassName to an RWX-capable class
+(e.g., efs-sc, nfs, azurefile).
+{{- end }}

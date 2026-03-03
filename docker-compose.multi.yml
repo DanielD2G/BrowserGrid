@@ -1,0 +1,102 @@
+# BrowserGrid Multi-Node Docker Compose
+#
+# Usage:
+#   docker compose -f docker-compose.multi.yml up --build
+#
+# Architecture:
+#   fpservice (port 8484)  - fingerprint generation service
+#   orchestrator (port 9090) - API gateway, routes requests to workers
+#   worker-1, worker-2 (port 9091 internal) - browser execution nodes
+
+services:
+  fpservice:
+    build: ./fpservice
+    ports:
+      - "8484:8484"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8484/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  orchestrator:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.all
+    ports:
+      - "9090:9090"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:9090/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    environment:
+      - GRID_MODE=orchestrator
+      - FP_SERVICE_URL=http://fpservice:8484
+      - DISCOVERY_TYPE=static
+      - WORKER_NODES=http://worker-1:9091,http://worker-2:9091
+      - CONTEXT_STORE_DIR=/data/contexts
+    volumes:
+      - grid-data:/data
+    depends_on:
+      fpservice:
+        condition: service_healthy
+
+  worker-1:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.all
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:9091/internal/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    environment:
+      - GRID_MODE=worker
+      - ORCHESTRATOR_URL=http://orchestrator:9090
+      - ADVERTISE_ADDR=http://worker-1:9091
+      - INTERNAL_PORT=9091
+      - MAX_WORKERS=${MAX_WORKERS:-1}
+      - FP_SERVICE_URL=http://fpservice:8484
+      - CONTEXT_STORE_DIR=/data/contexts
+    volumes:
+      - grid-data:/data
+    tmpfs:
+      - /tmp
+    shm_size: "2g"
+    depends_on:
+      fpservice:
+        condition: service_healthy
+
+  worker-2:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.all
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:9091/internal/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    environment:
+      - GRID_MODE=worker
+      - ORCHESTRATOR_URL=http://orchestrator:9090
+      - ADVERTISE_ADDR=http://worker-2:9091
+      - INTERNAL_PORT=9091
+      - MAX_WORKERS=${MAX_WORKERS:-1}
+      - FP_SERVICE_URL=http://fpservice:8484
+      - CONTEXT_STORE_DIR=/data/contexts
+    volumes:
+      - grid-data:/data
+    tmpfs:
+      - /tmp
+    shm_size: "2g"
+    depends_on:
+      fpservice:
+        condition: service_healthy
+
+volumes:
+  grid-data:
