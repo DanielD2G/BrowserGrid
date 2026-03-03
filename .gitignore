@@ -24,6 +24,10 @@ build/
 # Data files pulled at build time
 fpservice/data/webgl_data.db
 
+# Node.js / TypeScript SDK
+sdk/typescript/node_modules/
+sdk/typescript/dist/
+
 # Test output (screenshots, reports)
 tests/reliability_audit/
 tests/long_stress/

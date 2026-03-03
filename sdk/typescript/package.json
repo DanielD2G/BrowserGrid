@@ -1,0 +1,64 @@
+{
+  "name": "browser-grid",
+  "version": "0.1.0",
+  "description": "TypeScript client for BrowserGrid — scalable browser automation with anti-detection",
+  "main": "dist/index.js",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup src/index.ts --format cjs,esm --dts --clean",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "browser",
+    "grid",
+    "playwright",
+    "automation",
+    "fingerprint",
+    "anti-detection",
+    "camoufox",
+    "web-scraping",
+    "stealth"
+  ],
+  "author": "Buddies Labs",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BuddiesLabs/BrowserGrid",
+    "directory": "sdk/typescript"
+  },
+  "homepage": "https://github.com/BuddiesLabs/BrowserGrid#readme",
+  "bugs": "https://github.com/BuddiesLabs/BrowserGrid/issues",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "peerDependencies": {
+    "playwright-core": ">=1.40.0"
+  },
+  "peerDependenciesMeta": {
+    "playwright-core": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "playwright-core": "^1.50.0",
+    "tsup": "^8.0.0",
+    "typescript": "^5.5.0",
+    "vitest": "^2.0.0"
+  }
+}
