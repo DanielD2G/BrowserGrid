@@ -23,6 +23,7 @@ type Session struct {
 	BrowserPID     int            `json:"browser_pid,omitempty"`
 	DisplayNum     int            `json:"display_num,omitempty"`
 	DownloadDir    string         `json:"download_dir,omitempty"`
+	NodeID         string         `json:"node_id,omitempty"`
 
 	mu sync.Mutex
 }
@@ -41,6 +42,7 @@ type SessionInfo struct {
 	BrowserPID     int            `json:"browser_pid,omitempty"`
 	DisplayNum     int            `json:"display_num,omitempty"`
 	DownloadDir    string         `json:"download_dir,omitempty"`
+	NodeID         string         `json:"node_id,omitempty"`
 }
 
 // New creates a new session with a generated UUID.
@@ -110,5 +112,6 @@ func (s *Session) Info() SessionInfo {
 		BrowserPID:     s.BrowserPID,
 		DisplayNum:     s.DisplayNum,
 		DownloadDir:    s.DownloadDir,
+		NodeID:         s.NodeID,
 	}
 }

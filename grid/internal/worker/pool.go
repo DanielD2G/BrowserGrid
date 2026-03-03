@@ -206,6 +206,94 @@ func (p *Pool) CreateSession(opts fingerprint.SessionConfig) (*session.Session, 
 	return sess, nil
 }
 
+// CreateSessionWithFingerprint creates a session using a pre-generated fingerprint config.
+// Used by the worker agent when the orchestrator has already generated the fingerprint.
+func (p *Pool) CreateSessionWithFingerprint(opts fingerprint.SessionConfig, fpConfig map[string]any) (*session.Session, error) {
+	createStart := time.Now()
+
+	p.mu.Lock()
+
+	if p.draining {
+		p.mu.Unlock()
+		metrics.ErrorsTotal.Inc("draining")
+		return nil, fmt.Errorf("%w", ErrDraining)
+	}
+
+	if len(p.workers)+p.pending >= p.maxWorkers {
+		p.mu.Unlock()
+		metrics.ErrorsTotal.Inc("capacity")
+		return nil, fmt.Errorf("max workers reached (%d): %w", p.maxWorkers, ErrCapacity)
+	}
+
+	port, err := p.allocatePort()
+	if err != nil {
+		p.mu.Unlock()
+		return nil, err
+	}
+
+	// Reserve a slot while the lock is held so concurrent calls
+	// see the correct count. Decremented when the worker is registered or on error.
+	p.pending++
+	p.mu.Unlock()
+
+	// Resolve browser type, default to "camoufox".
+	browserType := opts.BrowserType
+	if browserType == "" {
+		browserType = "camoufox"
+	}
+
+	// Validate the requested browser type has a configured path.
+	if _, ok := p.config.BrowserPaths[browserType]; !ok {
+		p.mu.Lock()
+		p.pending--
+		p.releasePort(port)
+		p.mu.Unlock()
+		return nil, fmt.Errorf("browser type %q is not available (no path configured)", browserType)
+	}
+
+	// Create and start the worker using the pre-generated fingerprint.
+	w := &Worker{Port: port}
+	contextOptions, initScripts, err := w.Start(p.config, fpConfig, opts, browserType)
+	if err != nil {
+		w.Stop()
+		metrics.ErrorsTotal.Inc("worker_start")
+		p.mu.Lock()
+		p.pending--
+		p.releasePort(port)
+		p.mu.Unlock()
+		return nil, fmt.Errorf("start worker: %w", err)
+	}
+
+	// Load persisted storage state into context options if available.
+	contextKey := opts.ContextKey
+	if contextKey != "" && p.ctxStore != nil {
+		state, err := p.ctxStore.LoadState(contextKey)
+		if err != nil {
+			slog.Warn("failed to load state", "context_key", contextKey, "error", err)
+		} else if state != nil {
+			var stateMap map[string]any
+			if json.Unmarshal(state, &stateMap) == nil {
+				contextOptions["storage_state"] = stateMap
+				slog.Info("restored storage state", "context_key", contextKey)
+			}
+		}
+	}
+
+	// Create the session.
+	sess := session.New(port, w.WSEndpoint, fpConfig, browserType, contextOptions, initScripts, contextKey, w.BrowserPID, w.DisplayNum, w.DownloadDir)
+	w.Session = sess
+
+	p.mu.Lock()
+	p.pending--
+	p.workers[sess.ID] = w
+	p.mu.Unlock()
+
+	metrics.SessionsActive.Inc()
+	metrics.SessionCreateDuration.Observe(time.Since(createStart).Seconds())
+	slog.Info("session created (pre-generated fingerprint)", "session_id", sess.ID, "port", port, "ws_endpoint", w.WSEndpoint)
+	return sess, nil
+}
+
 // DestroySession stops a worker and removes the session.
 func (p *Pool) DestroySession(sessionID string) error {
 	p.mu.Lock()

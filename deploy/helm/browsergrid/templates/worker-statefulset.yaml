@@ -1,0 +1,102 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "browsergrid.fullname" . }}-worker
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "browsergrid.labels" . | nindent 4 }}
+    app.kubernetes.io/component: worker
+spec:
+  serviceName: {{ include "browsergrid.fullname" . }}-worker-headless
+  replicas: {{ .Values.worker.replicas }}
+  selector:
+    matchLabels:
+      {{- include "browsergrid.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: worker
+  template:
+    metadata:
+      labels:
+        {{- include "browsergrid.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: worker
+    spec:
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: init-data
+          image: busybox:1.36
+          command: ["sh", "-c", "mkdir -p /data/contexts && chmod 777 /data/contexts"]
+          volumeMounts:
+            - name: shared-data
+              mountPath: /data
+      containers:
+        - name: worker
+          image: {{ include "browsergrid.image" (dict "registry" .Values.image.registry "repository" .Values.grid.repository "tag" .Values.grid.tag) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: 9091
+              name: internal
+          env:
+            - name: GRID_MODE
+              value: "worker"
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: ADVERTISE_ADDR
+              value: "http://$(POD_IP):9091"
+            - name: ORCHESTRATOR_URL
+              value: {{ include "browsergrid.orchestratorUrl" . | quote }}
+            - name: INTERNAL_PORT
+              value: "9091"
+            - name: MAX_WORKERS
+              value: {{ .Values.worker.maxWorkers | quote }}
+            - name: FP_SERVICE_URL
+              value: {{ include "browsergrid.fpserviceUrl" . | quote }}
+            - name: CONTEXT_STORE_DIR
+              value: "/data/contexts"
+            - name: HEADLESS
+              value: {{ .Values.worker.headless | quote }}
+            - name: IDLE_TIMEOUT
+              value: {{ .Values.worker.idleTimeout | quote }}
+            {{- with .Values.worker.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          volumeMounts:
+            - name: shared-data
+              mountPath: {{ .Values.persistence.mountPath }}
+            - name: dshm
+              mountPath: /dev/shm
+          {{- with .Values.worker.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.worker.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.worker.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: shared-data
+          persistentVolumeClaim:
+            claimName: {{ include "browsergrid.fullname" . }}-shared-pvc
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: {{ .Values.worker.shmSizeLimit }}
+      {{- with .Values.worker.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.worker.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.worker.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

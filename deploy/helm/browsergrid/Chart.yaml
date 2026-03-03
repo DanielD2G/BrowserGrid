@@ -1,0 +1,14 @@
+apiVersion: v2
+name: browsergrid
+description: BrowserGrid multi-node deployment - anti-detect browser automation grid
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - browser
+  - automation
+  - anti-detect
+  - grid
+home: https://github.com/BuddiesLabs/CamoufoxGrid
+maintainers:
+  - name: BuddiesLabs

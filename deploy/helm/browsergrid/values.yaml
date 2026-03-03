@@ -1,0 +1,221 @@
+# -- Override the chart name
+nameOverride: ""
+# -- Override the full release name
+fullnameOverride: ""
+
+# -- Create a dedicated namespace (set to false when installing into an existing namespace)
+createNamespace: false
+
+# -- Global image settings
+image:
+  # -- Container registry (e.g., ghcr.io/buddieslabs)
+  registry: ""
+  # -- Image pull policy
+  pullPolicy: IfNotPresent
+  # -- Image pull secrets
+  pullSecrets: []
+
+# -- BrowserGrid image (used by orchestrator and worker)
+grid:
+  repository: browsergrid
+  tag: "latest"
+
+# -- Fingerprint service image
+fpservice:
+  repository: browsergrid-fpservice
+  tag: "latest"
+
+# ============================================================
+# Orchestrator
+# ============================================================
+orchestrator:
+  # -- Number of orchestrator replicas (typically 1)
+  replicas: 1
+
+  # -- Max time without heartbeat before marking node unreachable
+  heartbeatTimeout: "30s"
+  # -- Time after unreachable before purging node entirely
+  nodePurgeTimeout: "60s"
+  # -- Enable live view screen streaming
+  liveView: true
+
+  resources:
+    requests:
+      cpu: "500m"
+      memory: "512Mi"
+    limits:
+      cpu: "1"
+      memory: "1Gi"
+
+  livenessProbe:
+    httpGet:
+      path: /api/health
+      port: 9090
+    initialDelaySeconds: 10
+    periodSeconds: 10
+
+  readinessProbe:
+    httpGet:
+      path: /api/health
+      port: 9090
+    initialDelaySeconds: 5
+    periodSeconds: 5
+
+  # -- Extra environment variables for the orchestrator container
+  extraEnv: []
+  #   - name: LOG_LEVEL
+  #     value: "debug"
+
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# ============================================================
+# Worker
+# ============================================================
+worker:
+  # -- Number of worker StatefulSet replicas
+  replicas: 2
+
+  # -- Max concurrent browser sessions per worker pod
+  maxWorkers: 15
+
+  # -- Run browsers in headless mode
+  headless: false
+
+  # -- Idle timeout in seconds before a session is cleaned up
+  idleTimeout: 300
+
+  # -- Size of /dev/shm (memory-backed) for browser rendering
+  shmSizeLimit: "2Gi"
+
+  resources:
+    requests:
+      cpu: "1"
+      memory: "2Gi"
+    limits:
+      cpu: "2"
+      memory: "4Gi"
+
+  livenessProbe:
+    httpGet:
+      path: /internal/health
+      port: 9091
+    initialDelaySeconds: 15
+    periodSeconds: 10
+
+  readinessProbe:
+    httpGet:
+      path: /internal/health
+      port: 9091
+    initialDelaySeconds: 10
+    periodSeconds: 5
+
+  # -- Extra environment variables for worker containers
+  extraEnv: []
+
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# ============================================================
+# Fingerprint Service
+# ============================================================
+fpService:
+  # -- Number of fpservice replicas
+  replicas: 1
+
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "256Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: 8484
+    initialDelaySeconds: 10
+    periodSeconds: 10
+
+  readinessProbe:
+    httpGet:
+      path: /health
+      port: 8484
+    initialDelaySeconds: 5
+    periodSeconds: 5
+
+  extraEnv: []
+
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# ============================================================
+# Shared Storage (ReadWriteMany PVC)
+# ============================================================
+persistence:
+  # -- Size of the shared PVC for browser context storage
+  size: "10Gi"
+  # -- StorageClass name (must support ReadWriteMany).
+  # Leave empty to use the cluster default.
+  # Examples: efs-sc, nfs, azurefile, filestore
+  storageClassName: ""
+  # -- Mount path inside containers
+  mountPath: /data
+
+# ============================================================
+# Authentication
+# ============================================================
+auth:
+  # -- API key for orchestrator authentication (empty = no auth)
+  apiKey: ""
+  # -- Use an existing Secret instead of creating one.
+  # The secret must have a key named "api-key".
+  existingSecret: ""
+
+# ============================================================
+# Ingress (optional)
+# ============================================================
+ingress:
+  enabled: false
+  # -- Ingress class name (e.g., nginx, traefik, alb)
+  className: ""
+  annotations: {}
+    # nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    # nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    # nginx.ingress.kubernetes.io/proxy-http-version: "1.1"
+  hosts:
+    - host: browsergrid.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  #  - secretName: browsergrid-tls
+  #    hosts:
+  #      - browsergrid.example.com
+
+# ============================================================
+# Horizontal Pod Autoscaler (optional, targets worker StatefulSet)
+# ============================================================
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 60
+      policies:
+        - type: Pods
+          value: 2
+          periodSeconds: 60
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 120

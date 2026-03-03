@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "browsergrid.fullname" . }}-fpservice
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "browsergrid.labels" . | nindent 4 }}
+    app.kubernetes.io/component: fpservice
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "browsergrid.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: fpservice
+  ports:
+    - port: 8484
+      targetPort: 8484
+      protocol: TCP
+      name: http
