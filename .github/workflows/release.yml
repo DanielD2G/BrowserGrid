@@ -20,19 +20,28 @@ jobs:
         include:
           - variant: all
             dockerfile: docker/Dockerfile.all
+            context: .
             suffix: ""
           - variant: camoufox
             dockerfile: docker/Dockerfile.camoufox
+            context: .
             suffix: "-camoufox"
           - variant: chromium
             dockerfile: docker/Dockerfile.chromium
+            context: .
             suffix: "-chromium"
           - variant: firefox
             dockerfile: docker/Dockerfile.firefox
+            context: .
             suffix: "-firefox"
           - variant: fpservice
             dockerfile: fpservice/Dockerfile
+            context: ./fpservice
             suffix: "-fpservice"
+          - variant: standalone
+            dockerfile: docker/Dockerfile.standalone
+            context: .
+            suffix: "-standalone"
 
     steps:
       - uses: actions/checkout@v4
@@ -63,7 +72,7 @@ jobs:
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
-          context: .
+          context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
