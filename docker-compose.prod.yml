@@ -1,0 +1,40 @@
+version: "3.8"
+
+services:
+  fpservice:
+    image: ghcr.io/danield2g/browsergrid-fpservice:latest
+    restart: unless-stopped
+    ports:
+      - "8484:8484"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8484/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  grid:
+    image: ghcr.io/danield2g/browsergrid:latest
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:9090/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    environment:
+      - FP_SERVICE_URL=http://fpservice:8484
+      - MAX_WORKERS=30
+      - IDLE_TIMEOUT=300
+      - CONTEXT_STORE_DIR=/data/contexts
+    volumes:
+      - grid-data:/data
+    depends_on:
+      fpservice:
+        condition: service_healthy
+    tmpfs:
+      - /tmp
+    shm_size: "2g"
+
+volumes:
+  grid-data:

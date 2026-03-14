@@ -44,7 +44,48 @@ Each browser gets a unique, consistent fingerprint per session. Camoufox provide
 
 ## Quick Start
 
-### All Browsers (default)
+### Single Command (no dependencies, no Compose)
+
+Run BrowserGrid as a single container — grid + fpservice + all browsers in one image:
+
+```bash
+docker run -d --name browsergrid \
+  -p 9090:9090 \
+  --shm-size=2g \
+  ghcr.io/danield2g/browsergrid-standalone:latest
+```
+
+That's it. Dashboard at `http://localhost:9090`, API at `http://localhost:9090/api/health`.
+
+With custom options:
+
+```bash
+docker run -d --name browsergrid \
+  -p 9090:9090 \
+  --shm-size=2g \
+  -e MAX_WORKERS=50 \
+  -e IDLE_TIMEOUT=120 \
+  -e API_KEY=your-secret-key \
+  -v browsergrid-data:/data \
+  ghcr.io/danield2g/browsergrid-standalone:latest
+```
+
+### One-Line Setup (Docker Compose)
+
+Download the production compose file and start:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/DanielD2G/BrowserGrid/main/setup.sh | bash
+```
+
+Or manually:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/DanielD2G/BrowserGrid/main/docker-compose.prod.yml -o docker-compose.prod.yml
+docker compose -f docker-compose.prod.yml up -d
+```
+
+### Build from Source
 
 ```bash
 git clone https://github.com/DanielD2G/BrowserGrid.git
@@ -353,6 +394,7 @@ Four Dockerfile variants in `docker/`. All use a single-layer install to minimiz
 
 | Dockerfile | Browsers | Use case |
 |---|---|---|
+| `Dockerfile.standalone` | All + fpservice embedded | Single `docker run`, no Compose needed |
 | `Dockerfile.all` | Camoufox + Chromium + Firefox | Full flexibility (default, ~3.4 GB) |
 | `Dockerfile.camoufox` | Camoufox only | Smallest image, deepest spoofing |
 | `Dockerfile.chromium` | Chromium only | Chrome fingerprints only |
