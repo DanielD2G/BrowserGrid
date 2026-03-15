@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -117,6 +118,10 @@ func toCamelCaseMap(m map[string]any) map[string]any {
 // For chromium/firefox, it uses Playwright context options and init scripts.
 // Returns contextOptions and initScripts for non-camoufox browsers.
 func (w *Worker) Start(cfg Config, fpConfig map[string]any, sessionConfig fingerprint.SessionConfig, browserType string) (map[string]any, []string, error) {
+	if browserType == "lightpanda" {
+		return w.StartLightpanda(cfg)
+	}
+
 	w.doneChan = make(chan struct{})
 
 	var contextOptions map[string]any
@@ -353,6 +358,83 @@ func (w *Worker) Start(cfg Config, fpConfig map[string]any, sessionConfig finger
 	}
 }
 
+// StartLightpanda launches the Lightpanda browser as a standalone CDP server.
+// Unlike Playwright-based browsers, Lightpanda runs its own WebSocket server
+// and does not need Node.js, launchServer.js, or Xvfb.
+func (w *Worker) StartLightpanda(cfg Config) (map[string]any, []string, error) {
+	w.doneChan = make(chan struct{})
+
+	browserPath := cfg.BrowserPaths["lightpanda"]
+
+	// No Xvfb needed — Lightpanda is purely headless.
+	w.DisplayNum = 0
+
+	// Create a per-worker download directory for consistency.
+	downloadDir := fmt.Sprintf("/tmp/downloads/worker-%d", w.Port)
+	if err := os.MkdirAll(downloadDir, 0755); err != nil {
+		return nil, nil, fmt.Errorf("create download dir: %w", err)
+	}
+	w.DownloadDir = downloadDir
+
+	// Spawn lightpanda serve.
+	portStr := strconv.Itoa(w.Port)
+	w.Process = exec.Command(browserPath, "serve", "--host", "127.0.0.1", "--port", portStr)
+	w.Process.Env = append(os.Environ(), "LIGHTPANDA_DISABLE_TELEMETRY=true")
+	w.Process.Stderr = os.Stderr
+
+	// Capture stdout for logging.
+	stdout, err := w.Process.StdoutPipe()
+	if err != nil {
+		return nil, nil, fmt.Errorf("stdout pipe: %w", err)
+	}
+
+	if err := w.Process.Start(); err != nil {
+		return nil, nil, fmt.Errorf("start lightpanda: %w", err)
+	}
+
+	w.BrowserPID = w.Process.Process.Pid
+
+	// Monitor process in background.
+	go func() {
+		_ = w.Process.Wait()
+		close(w.doneChan)
+	}()
+
+	// Drain stdout in background to prevent pipe blocking.
+	go func() {
+		scanner := bufio.NewScanner(stdout)
+		for scanner.Scan() {
+			slog.Debug("lightpanda output", "port", w.Port, "line", scanner.Text())
+		}
+	}()
+
+	// Poll for readiness via TCP dial.
+	addr := fmt.Sprintf("127.0.0.1:%d", w.Port)
+	deadline := time.Now().Add(15 * time.Second)
+	delay := 50 * time.Millisecond
+	for time.Now().Before(deadline) {
+		conn, err := net.DialTimeout("tcp", addr, 500*time.Millisecond)
+		if err == nil {
+			conn.Close()
+			w.WSEndpoint = fmt.Sprintf("ws://127.0.0.1:%d", w.Port)
+			return nil, nil, nil
+		}
+		// Check if process died.
+		select {
+		case <-w.doneChan:
+			return nil, nil, fmt.Errorf("lightpanda exited before becoming ready")
+		default:
+		}
+		time.Sleep(delay)
+		if delay < 500*time.Millisecond {
+			delay *= 2
+		}
+	}
+
+	_ = w.Process.Process.Kill()
+	return nil, nil, fmt.Errorf("timeout waiting for lightpanda to become ready")
+}
+
 // FindPlaywrightBrowser auto-detects the Playwright browser executable path
 // for the given browser type by checking common locations.
 func FindPlaywrightBrowser(browserType string) (string, error) {
@@ -379,6 +461,11 @@ func FindPlaywrightBrowser(browserType string) (string, error) {
 		// Check Playwright's bundled firefox paths.
 		pwPaths := playwrightBrowserPaths("firefox")
 		candidates = append(candidates, pwPaths...)
+	case "lightpanda":
+		candidates = []string{
+			"/usr/local/bin/lightpanda",
+			"/usr/bin/lightpanda",
+		}
 	default:
 		return "", fmt.Errorf("unknown browser type: %s", browserType)
 	}

@@ -29,3 +29,4 @@ class SessionResult:
     context_options: dict = field(default_factory=dict)
     init_scripts: list = field(default_factory=list)
     connected: bool = False
+    cdp: bool = False

@@ -84,26 +84,35 @@ class BrowserGrid:
         data = self._create_session()
         self._session_id = data["id"]
         browser_type = data.get("browser_type", "camoufox")
+        use_cdp = data.get("cdp", False)
         context_options = data.get("context_options") or {}
         init_scripts = data.get("init_scripts") or []
 
-        # Extract storage_state before passing to new_context (needs special handling).
-        storage_state = context_options.pop("storage_state", None)
-
         self._pw = sync_playwright().start()
-        pw_browser = {
-            "camoufox": self._pw.firefox,
-            "chromium": self._pw.chromium,
-            "firefox": self._pw.firefox,
-        }[browser_type]
         logger.debug("Connecting to WebSocket: %s", data["ws_endpoint"])
-        self._browser = pw_browser.connect(data["ws_endpoint"])
 
-        if storage_state:
-            context_options["storage_state"] = storage_state
-        self._context = self._browser.new_context(**context_options)
-        for script in init_scripts:
-            self._context.add_init_script(script)
+        if use_cdp:
+            # CDP-native browsers (e.g. Lightpanda): connect via Chrome DevTools Protocol.
+            self._browser = self._pw.chromium.connect_over_cdp(data["ws_endpoint"])
+            contexts = self._browser.contexts
+            self._context = contexts[0] if contexts else self._browser.new_context()
+        else:
+            # Playwright-launched browsers: connect via Playwright WebSocket protocol.
+            # Extract storage_state before passing to new_context (needs special handling).
+            storage_state = context_options.pop("storage_state", None)
+
+            pw_browser = {
+                "camoufox": self._pw.firefox,
+                "chromium": self._pw.chromium,
+                "firefox": self._pw.firefox,
+            }[browser_type]
+            self._browser = pw_browser.connect(data["ws_endpoint"])
+
+            if storage_state:
+                context_options["storage_state"] = storage_state
+            self._context = self._browser.new_context(**context_options)
+            for script in init_scripts:
+                self._context.add_init_script(script)
         return self._context
 
     def __exit__(self, *args):
@@ -157,6 +166,7 @@ class BrowserGrid:
             browser_type=data.get("browser_type", "camoufox"),
             context_options=data.get("context_options") or {},
             init_scripts=data.get("init_scripts") or [],
+            cdp=data.get("cdp", False),
         )
 
     def get_ws(self) -> str:
@@ -286,26 +296,35 @@ class AsyncBrowserGrid:
         data = await self._create_session()
         self._session_id = data["id"]
         browser_type = data.get("browser_type", "camoufox")
+        use_cdp = data.get("cdp", False)
         context_options = data.get("context_options") or {}
         init_scripts = data.get("init_scripts") or []
 
-        # Extract storage_state before passing to new_context (needs special handling).
-        storage_state = context_options.pop("storage_state", None)
-
         self._pw = await async_playwright().start()
-        pw_browser = {
-            "camoufox": self._pw.firefox,
-            "chromium": self._pw.chromium,
-            "firefox": self._pw.firefox,
-        }[browser_type]
         logger.debug("Connecting to WebSocket: %s", data["ws_endpoint"])
-        self._browser = await pw_browser.connect(data["ws_endpoint"])
 
-        if storage_state:
-            context_options["storage_state"] = storage_state
-        self._context = await self._browser.new_context(**context_options)
-        for script in init_scripts:
-            await self._context.add_init_script(script)
+        if use_cdp:
+            # CDP-native browsers (e.g. Lightpanda): connect via Chrome DevTools Protocol.
+            self._browser = await self._pw.chromium.connect_over_cdp(data["ws_endpoint"])
+            contexts = self._browser.contexts
+            self._context = contexts[0] if contexts else await self._browser.new_context()
+        else:
+            # Playwright-launched browsers: connect via Playwright WebSocket protocol.
+            # Extract storage_state before passing to new_context (needs special handling).
+            storage_state = context_options.pop("storage_state", None)
+
+            pw_browser = {
+                "camoufox": self._pw.firefox,
+                "chromium": self._pw.chromium,
+                "firefox": self._pw.firefox,
+            }[browser_type]
+            self._browser = await pw_browser.connect(data["ws_endpoint"])
+
+            if storage_state:
+                context_options["storage_state"] = storage_state
+            self._context = await self._browser.new_context(**context_options)
+            for script in init_scripts:
+                await self._context.add_init_script(script)
         return self._context
 
     async def __aexit__(self, *args):
@@ -360,6 +379,7 @@ class AsyncBrowserGrid:
             browser_type=data.get("browser_type", "camoufox"),
             context_options=data.get("context_options") or {},
             init_scripts=data.get("init_scripts") or [],
+            cdp=data.get("cdp", False),
         )
 
     async def get_ws(self) -> str:

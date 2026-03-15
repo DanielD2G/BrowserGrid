@@ -27,10 +27,11 @@ import (
 
 var (
 	validBrowserTypes = map[string]bool{
-		"":          true, // empty = default
-		"camoufox":  true,
-		"chromium":  true,
-		"firefox":   true,
+		"":           true, // empty = default
+		"camoufox":   true,
+		"chromium":   true,
+		"firefox":    true,
+		"lightpanda": true,
 	}
 	validOSValues = map[string]bool{
 		"":        true, // empty = auto
@@ -45,7 +46,7 @@ var (
 // validateSessionConfig validates a SessionConfig and returns an error message if invalid.
 func validateSessionConfig(opts fingerprint.SessionConfig) string {
 	if !validBrowserTypes[opts.BrowserType] {
-		return fmt.Sprintf("invalid browser_type %q: must be one of camoufox, chromium, firefox", opts.BrowserType)
+		return fmt.Sprintf("invalid browser_type %q: must be one of camoufox, chromium, firefox, lightpanda", opts.BrowserType)
 	}
 	if !validOSValues[opts.OS] {
 		return fmt.Sprintf("invalid os %q: must be one of windows, macos, linux", opts.OS)
@@ -222,6 +223,9 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		"ws_endpoint": externalWS,
 		"created_at":  sess.CreatedAt,
 		"browser_type": sess.BrowserType,
+	}
+	if sess.BrowserType == "lightpanda" {
+		resp["cdp"] = true
 	}
 	if sess.ContextKey != "" {
 		resp["context_key"] = sess.ContextKey

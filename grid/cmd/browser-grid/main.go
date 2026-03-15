@@ -21,9 +21,10 @@ const (
 	DefaultPort          = 9090
 	DefaultMaxWorkers    = 10
 	DefaultIdleTimeout   = 300 // seconds
-	DefaultCamoufoxPath  = "/opt/camoufox/camoufox-bin"
-	DefaultChromiumPath  = "" // auto-detect or leave empty
-	DefaultFirefoxPath   = "" // auto-detect or leave empty
+	DefaultCamoufoxPath   = "/opt/camoufox/camoufox-bin"
+	DefaultChromiumPath   = "" // auto-detect or leave empty
+	DefaultFirefoxPath    = "" // auto-detect or leave empty
+	DefaultLightpandaPath = "" // auto-detect or leave empty
 	DefaultLaunchScript  = "/opt/browser-grid/launchServer.js"
 	DefaultNodePath      = "" // auto-detect from playwright
 	DefaultFPService     = "http://fpservice:8484"
@@ -50,6 +51,7 @@ func main() {
 	camoufoxPath := flag.String("camoufox-path", envOrDefault("CAMOUFOX_PATH", DefaultCamoufoxPath), "Path to Camoufox browser binary")
 	chromiumPath := flag.String("chromium-path", envOrDefault("CHROMIUM_PATH", DefaultChromiumPath), "Path to Chromium browser binary")
 	firefoxPath := flag.String("firefox-path", envOrDefault("FIREFOX_PATH", DefaultFirefoxPath), "Path to Firefox browser binary")
+	lightpandaPath := flag.String("lightpanda-path", envOrDefault("LIGHTPANDA_PATH", DefaultLightpandaPath), "Path to Lightpanda browser binary")
 	launchScript := flag.String("launch-script", envOrDefault("LAUNCH_SCRIPT", DefaultLaunchScript), "Path to launchServer.js")
 	nodePath := flag.String("node-path", envOrDefault("NODE_PATH", DefaultNodePath), "Path to Node.js binary (empty = auto-detect from playwright)")
 	headless := flag.Bool("headless", envOrDefaultBool("HEADLESS", DefaultHeadless), "Run browsers in headless mode")
@@ -80,6 +82,11 @@ func main() {
 		browserPaths["firefox"] = *firefoxPath
 	} else if p, err := worker.FindPlaywrightBrowser("firefox"); err == nil {
 		browserPaths["firefox"] = p
+	}
+	if *lightpandaPath != "" {
+		browserPaths["lightpanda"] = *lightpandaPath
+	} else if p, err := worker.FindPlaywrightBrowser("lightpanda"); err == nil {
+		browserPaths["lightpanda"] = p
 	}
 
 	// Parse CHROMIUM_ARGS: comma-separated flags, or "none" to disable all.

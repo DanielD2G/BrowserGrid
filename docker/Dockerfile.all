@@ -1,4 +1,9 @@
 # ==============================================
+# Stage 0: Lightpanda binary
+# ==============================================
+FROM lightpanda/browser:nightly AS lightpanda
+
+# ==============================================
 # Stage 1: Build Go grid server
 # ==============================================
 FROM golang:1.23-alpine AS go-builder
@@ -36,6 +41,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && find / -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null; true
 
 ENV CAMOUFOX_PATH=/opt/camoufox/camoufox-bin
+
+# Lightpanda binary from official Docker image.
+COPY --from=lightpanda /bin/lightpanda /usr/local/bin/lightpanda
+ENV LIGHTPANDA_PATH=/usr/local/bin/lightpanda
+ENV LIGHTPANDA_DISABLE_TELEMETRY=true
 
 COPY launchServer.js /opt/browser-grid/launchServer.js
 COPY --from=go-builder /build/browser-grid /usr/local/bin/browser-grid
