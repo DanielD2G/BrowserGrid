@@ -122,11 +122,155 @@ Open `http://localhost:9090` for the dashboard with live view.
 
 ### Install the SDK
 
+**Python:**
+
 ```bash
 pip install ./sdk
 ```
 
-## SDK Usage
+**TypeScript / JavaScript (Node & Bun):**
+
+```bash
+npm install browsergrid-sdk
+# or
+bun add browsergrid-sdk
+```
+
+## TypeScript SDK
+
+### Basic — Connect & Browse
+
+```typescript
+import { BrowserGrid } from "browsergrid-sdk";
+
+const grid = new BrowserGrid("http://localhost:9090");
+const { context, close } = await grid
+  .configure({ os: "windows", browserType: "chromium" })
+  .connect();
+
+const page = await context.newPage();
+await page.goto("https://example.com");
+await page.screenshot({ path: "screenshot.png" });
+await close();
+```
+
+### Async Dispose (Node 18+ / Bun)
+
+```typescript
+await using conn = await new BrowserGrid("http://localhost:9090")
+  .configure({ os: "windows" })
+  .connect();
+
+const page = await conn.context.newPage();
+await page.goto("https://example.com");
+// automatically closed on scope exit
+```
+
+### Manual Playwright Control
+
+```typescript
+const grid = new BrowserGrid("http://localhost:9090");
+const session = await grid
+  .configure({ browserType: "chromium", os: "windows" })
+  .getSession();
+
+console.log(session.wsEndpoint);      // "ws://localhost:9090/ws?session_id=..."
+console.log(session.contextOptions);   // { user_agent: "...", viewport: {...} }
+console.log(session.initScripts);      // ["Object.defineProperty(navigator, ...)"]
+
+// Connect manually with playwright-core
+import { chromium } from "playwright-core";
+const browser = await chromium.connect(session.wsEndpoint);
+const context = await browser.newContext(session.contextOptions);
+for (const script of session.initScripts) {
+  await context.addInitScript(script);
+}
+const page = await context.newPage();
+await page.goto("https://example.com");
+await context.close();
+await browser.close();
+await grid.kill();
+```
+
+### WebSocket-Only
+
+```typescript
+const ws = await new BrowserGrid("http://localhost:9090")
+  .configure({ os: "windows" })
+  .getWs();
+// "ws://localhost:9090/ws?session_id=abc-123"
+```
+
+### Downloads
+
+```typescript
+const grid = new BrowserGrid("http://localhost:9090");
+const { context, close } = await grid
+  .configure({ browserType: "camoufox" })
+  .connect();
+
+const page = await context.newPage();
+await page.goto("https://example.com/export");
+// ... trigger a download ...
+
+const files = await grid.listDownloads();
+await grid.saveDownload(files[0].name, "./downloads/");
+await close();
+```
+
+### Authentication
+
+```typescript
+const grid = new BrowserGrid("http://localhost:9090", "your-secret-key");
+```
+
+### Persistent Contexts
+
+```typescript
+// Session 1: login and accumulate cookies
+{
+  await using conn = await new BrowserGrid("http://localhost:9090")
+    .configure({ contextKey: "my-user", browserType: "chromium", os: "windows" })
+    .connect();
+  const page = await conn.context.newPage();
+  await page.goto("https://example.com/login");
+  // cookies saved automatically on close
+}
+
+// Session 2: same fingerprint, cookies restored
+{
+  await using conn = await new BrowserGrid("http://localhost:9090")
+    .configure({ contextKey: "my-user", browserType: "chromium" })
+    .connect();
+  const page = await conn.context.newPage();
+  await page.goto("https://example.com/dashboard");
+  // already logged in
+}
+```
+
+### All Configuration Options
+
+```typescript
+import { BrowserGrid } from "browsergrid-sdk";
+
+const grid = new BrowserGrid("http://localhost:9090");
+grid.configure({
+  browserType: "camoufox",   // "camoufox" | "chromium" | "firefox"
+  os: "windows",             // "windows" | "macos" | "linux"
+  headless: false,
+  proxy: "http://proxy:8080",
+  geoip: true,               // auto-set timezone/locale from IP
+  locale: "en-US",
+  blockImages: false,
+  blockWebrtc: true,
+  humanize: true,
+  contextKey: "my-user",     // reuse fingerprint + cookies
+  wait: true,                // wait for capacity (default: true)
+  waitTimeout: 300,          // seconds to wait (default: 300)
+});
+```
+
+## Python SDK
 
 ### Basic — Context Manager
 
@@ -591,7 +735,7 @@ Validated result: 732 sessions over 45 min, 0 failures, stable memory (~5-7 GB u
 │                      └──────────────────────────────────┘ │
 └──────────────────────────────────────────────────────────┘
          ▲
-         │  SDK (Python) / REST API / WebSocket
+         │  SDK (Python / TypeScript) / REST API / WebSocket
          │
     ┌────┴────┐
     │  Client  │
@@ -631,8 +775,9 @@ BrowserGrid/
 │   │   └── fonts.json             # OS-specific font lists
 │   ├── requirements.txt
 │   └── Dockerfile
-├── sdk/                           # Python client SDK
-│   └── browser_grid/
+├── sdk/                           # Client SDKs
+│   ├── typescript/                # TypeScript/JS SDK (npm: browsergrid-sdk)
+│   └── browser_grid/             # Python SDK
 │       ├── __init__.py
 │       ├── client.py              # BrowserGrid / AsyncBrowserGrid
 │       └── types.py               # SessionConfig / SessionResult
