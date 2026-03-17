@@ -89,25 +89,34 @@ export class BrowserGrid {
     this.sessionId = data.id as string;
 
     const browserType = (data.browser_type as string) || "camoufox";
+    const useCDP = data.cdp === true;
     const contextOptions = (data.context_options as Record<string, unknown>) || {};
     const initScripts = (data.init_scripts as string[]) || [];
 
-    const storageState = contextOptions.storage_state;
-    delete contextOptions.storage_state;
-
     const { chromium, firefox } = await import("playwright-core");
-    const pwBrowserType: PwBrowserType = browserType === "chromium" ? chromium : firefox;
 
-    this.browser = await pwBrowserType.connect(data.ws_endpoint as string);
+    if (useCDP) {
+      // CDP-native browsers (e.g. Lightpanda): connect via Chrome DevTools Protocol.
+      this.browser = await chromium.connectOverCDP(data.ws_endpoint as string);
+      const contexts = this.browser.contexts();
+      this.context = contexts.length > 0 ? contexts[0] : await this.browser.newContext();
+    } else {
+      // Playwright-launched browsers: connect via Playwright WebSocket protocol.
+      const storageState = contextOptions.storage_state;
+      delete contextOptions.storage_state;
 
-    if (storageState) {
-      contextOptions.storage_state = storageState;
-    }
-    // Playwright JS API accepts snake_case context option keys
-    this.context = await this.browser.newContext(contextOptions as Record<string, never>);
+      const pwBrowserType: PwBrowserType = browserType === "chromium" ? chromium : firefox;
+      this.browser = await pwBrowserType.connect(data.ws_endpoint as string);
 
-    for (const script of initScripts) {
-      await this.context.addInitScript(script);
+      if (storageState) {
+        contextOptions.storage_state = storageState;
+      }
+      // Playwright JS API accepts snake_case context option keys
+      this.context = await this.browser.newContext(contextOptions as Record<string, never>);
+
+      for (const script of initScripts) {
+        await this.context.addInitScript(script);
+      }
     }
 
     let closed = false;
@@ -162,6 +171,7 @@ export class BrowserGrid {
       browserType: (data.browser_type as string) || "camoufox",
       contextOptions: (data.context_options as Record<string, unknown>) || {},
       initScripts: (data.init_scripts as string[]) || [],
+      cdp: data.cdp === true ? true : undefined,
     };
   }
 

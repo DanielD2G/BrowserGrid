@@ -1,6 +1,6 @@
 import type { BrowserContext } from "playwright-core";
 
-export type BrowserType = "camoufox" | "chromium" | "firefox";
+export type BrowserType = "camoufox" | "chromium" | "firefox" | "lightpanda";
 export type OSType = "windows" | "macos" | "linux";
 
 export interface SessionConfig {
@@ -45,6 +45,8 @@ export interface SessionResult {
   contextOptions: Record<string, unknown>;
   /** JavaScript init scripts for fingerprint injection */
   initScripts: string[];
+  /** Whether this session uses CDP (Chrome DevTools Protocol) directly */
+  cdp?: boolean;
 }
 
 export interface DownloadFileInfo {

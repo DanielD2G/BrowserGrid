@@ -1,0 +1,39 @@
+# ==============================================
+# Stage 0: Lightpanda binary
+# ==============================================
+FROM lightpanda/browser:nightly AS lightpanda
+
+# ==============================================
+# Stage 1: Build Go grid server
+# ==============================================
+FROM golang:1.23-alpine AS go-builder
+
+WORKDIR /build
+COPY grid/ ./grid/
+RUN cd grid && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /build/browser-grid ./cmd/browser-grid/
+
+# ==============================================
+# Stage 2: Runtime — Lightpanda only
+# ==============================================
+FROM debian:bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl \
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+COPY --from=lightpanda /bin/lightpanda /usr/local/bin/lightpanda
+COPY --from=go-builder /build/browser-grid /usr/local/bin/browser-grid
+
+ENV LIGHTPANDA_PATH=/usr/local/bin/lightpanda
+ENV LIGHTPANDA_DISABLE_TELEMETRY=true
+
+RUN useradd -r -m -s /bin/bash stealth \
+    && chown -R stealth:stealth /tmp
+
+USER stealth
+
+EXPOSE 9090
+
+CMD ["browser-grid"]

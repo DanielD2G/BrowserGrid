@@ -112,46 +112,52 @@ func (p *Pool) CreateSession(opts fingerprint.SessionConfig) (*session.Session, 
 	p.pending++
 	p.mu.Unlock()
 
-	// Check for persisted fingerprint if context_key is set.
-	var fpConfig map[string]any
-	contextKey := opts.ContextKey
-	if contextKey != "" && p.ctxStore != nil {
-		saved, err := p.ctxStore.LoadFingerprint(contextKey)
-		if err != nil {
-			slog.Warn("failed to load fingerprint", "context_key", contextKey, "error", err)
-		} else if saved != nil {
-			fpConfig = saved
-			slog.Info("reusing fingerprint", "context_key", contextKey)
-		}
-	}
-
-	// Generate fingerprint via fpservice if not loaded from store.
-	if fpConfig == nil {
-		fpStart := time.Now()
-		var err error
-		fpConfig, err = p.fpGen.Generate(opts)
-		metrics.FPServiceLatency.Observe(time.Since(fpStart).Seconds())
-		if err != nil {
-			metrics.ErrorsTotal.Inc("fpservice")
-			p.mu.Lock()
-			p.pending--
-			p.releasePort(port)
-			p.mu.Unlock()
-			return nil, fmt.Errorf("generate fingerprint: %w", err)
-		}
-
-		// Persist fingerprint for future reuse.
-		if contextKey != "" && p.ctxStore != nil {
-			if err := p.ctxStore.SaveFingerprint(contextKey, fpConfig); err != nil {
-				slog.Warn("failed to save fingerprint", "context_key", contextKey, "error", err)
-			}
-		}
-	}
-
 	// Resolve browser type, default to "camoufox".
 	browserType := opts.BrowserType
 	if browserType == "" {
 		browserType = "camoufox"
+	}
+
+	// Check for persisted fingerprint if context_key is set.
+	var fpConfig map[string]any
+	contextKey := opts.ContextKey
+
+	// Lightpanda: skip fingerprint generation entirely (speed-focused, no stealth).
+	if browserType == "lightpanda" {
+		fpConfig = map[string]any{}
+	} else {
+		if contextKey != "" && p.ctxStore != nil {
+			saved, err := p.ctxStore.LoadFingerprint(contextKey)
+			if err != nil {
+				slog.Warn("failed to load fingerprint", "context_key", contextKey, "error", err)
+			} else if saved != nil {
+				fpConfig = saved
+				slog.Info("reusing fingerprint", "context_key", contextKey)
+			}
+		}
+
+		// Generate fingerprint via fpservice if not loaded from store.
+		if fpConfig == nil {
+			fpStart := time.Now()
+			var err error
+			fpConfig, err = p.fpGen.Generate(opts)
+			metrics.FPServiceLatency.Observe(time.Since(fpStart).Seconds())
+			if err != nil {
+				metrics.ErrorsTotal.Inc("fpservice")
+				p.mu.Lock()
+				p.pending--
+				p.releasePort(port)
+				p.mu.Unlock()
+				return nil, fmt.Errorf("generate fingerprint: %w", err)
+			}
+
+			// Persist fingerprint for future reuse.
+			if contextKey != "" && p.ctxStore != nil {
+				if err := p.ctxStore.SaveFingerprint(contextKey, fpConfig); err != nil {
+					slog.Warn("failed to save fingerprint", "context_key", contextKey, "error", err)
+				}
+			}
+		}
 	}
 
 	// Validate the requested browser type has a configured path.
